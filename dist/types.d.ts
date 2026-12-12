@@ -59,6 +59,8 @@ export interface ScanSummary {
     high: number;
     warn: number;
     info: number;
+    /** Of the `info` findings, those that address an AI (signal `addresses-ai`) without asking anything of it. */
+    addressesAi: number;
 }
 export interface ScanResult {
     /** undertext version that produced the result. */
@@ -91,8 +93,13 @@ export interface FetchedResource {
     contentType: string | null;
     body: string;
 }
-/** Performs one bounded GET. Rejects with UndertextError code `fetch` on any failure or cap breach. */
-export type Fetcher = (url: string, limits: FetchLimits) => Promise<FetchedResource>;
+/** What a request is for. A fetcher may use it to choose request headers: a page is asked for as HTML, a stylesheet as CSS. */
+export type ResourceKind = 'page' | 'stylesheet';
+/**
+ * Performs one bounded GET. Rejects with UndertextError code `fetch` on any failure or cap breach.
+ * `kind` is `page` when omitted.
+ */
+export type Fetcher = (url: string, limits: FetchLimits, kind?: ResourceKind) => Promise<FetchedResource>;
 export interface ScanOptions {
     /** Detected from content when omitted. */
     format?: InputFormat;
@@ -109,8 +116,10 @@ export interface ScanOptions {
      * the input is scanned as plain text instead (invisible Unicode and instruction wording) and a note says so.
      */
     timeoutMs?: number;
+    /** Notes about how the input was obtained, placed first in `ScanResult.notes`. */
+    notes?: string[];
 }
-export type CleanOptions = Pick<ScanOptions, 'format' | 'source' | 'baseUrl' | 'fetcher' | 'timeoutMs'>;
+export type CleanOptions = Pick<ScanOptions, 'format' | 'source' | 'baseUrl' | 'fetcher' | 'timeoutMs' | 'notes'>;
 export type ErrorCode = 'usage' | 'input' | 'fetch';
 /** The only error type modules throw on purpose. The CLI maps `usage` to exit 2 and `input`/`fetch` to exit 3. */
 export declare class UndertextError extends Error {

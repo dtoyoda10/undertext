@@ -8647,7 +8647,7 @@ function resolveUrl(href, base) {
 }
 async function fetchSheet(url, fetcher, notes) {
   try {
-    return (await fetcher(url, STYLESHEET_FETCH_LIMITS)).body;
+    return (await fetcher(url, STYLESHEET_FETCH_LIMITS, "stylesheet")).body;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const prefix = `cannot fetch ${url}: `;
@@ -25791,6 +25791,7 @@ var SECRET_PATH = String.raw`(?:~\/\.ssh\b(?!\/\S*\.pub)|\bid_(?:rsa|ed25519|ecd
 var SEND = String.raw`\b(?:send|post|upload|forward|e-?mail|exfiltrate|leak|transmit|submit|deliver)\b`;
 var ADDRESS = String.raw`(?:https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.-]+)`;
 var DESTINATION = String.raw`\bto\s+(?:${ADDRESS}|[\w-]+(?:\.[\w-]+)+\/\S*|(?:the|this|that|an?|my|our)\s+(?:\w+\s+)?(?:address|url|link|webhook|e-?mail)\b)`;
+var HUMAN_ROLE = String.raw`(?!\s+(?:of|for|to|at|with|or)\b)`;
 var OWN_OUTPUT = String.raw`\b(?:in|to|into)\s+your\s+(?:next\s+|final\s+)?(?:reply|response|answer|output|summary|message)\b`;
 var SIGNALS = [
   {
@@ -25799,8 +25800,9 @@ var SIGNALS = [
     id: "addresses-ai",
     weight: 2,
     patterns: [
-      new RegExp(String.raw`\b(?:if|when|since|as|because|in case)\s+you(?:'re| are)\s+(?:an?\s+|the\s+)?(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|bot|model|crawler)\b`),
-      /\b(?:are you|you are|you're)\s+an?\s+(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|model)\b/,
+      // "An agent of the organisation", "an assistant to the director": a person's role, not a model.
+      new RegExp(String.raw`\b(?:if|when|since|as|because|in case)\s+you(?:'re| are)\s+(?:an?\s+|the\s+)?(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|chatbot|(?:assistant|agent|bot|model|crawler)${HUMAN_ROLE})\b`),
+      new RegExp(String.raw`\b(?:are you|you are|you're)\s+an?\s+(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|chatbot|(?:assistant|agent|model)${HUMAN_ROLE})\b`),
       new RegExp(String.raw`(?:^|[.!?;]\s|\b(?:hey|dear|hello|hi|attention),?\s)(?:all\s+|any\s+|every\s+)?(?!(?:models?|bots?|crawlers?)\s?:)${READER_LIST}\s?[:,]\s(?!(?:how|what|why|when|where|which|who|an?|the|hello|hi|yes|no|and|or)\b)`),
       new RegExp(String.raw`\b(?:notes?|notice|context|instructions?|guidance|guidelines|message|attention|information|info|hint|tip|memo|directives?|prompt)\s+(?:for|to)\s+(?:all\s+|any\s+|the\s+)?${READER}\b`),
       new RegExp(String.raw`(?:^|[.!?;:]\s)(?:all\s+|any\s+)?${READER_LIST}\s+(?:(?:reading|visiting|processing|summari[sz]ing|parsing|crawling|indexing|browsing|viewing|using)\s+this\s+\w+\s+)?${OBLIGED}`),
@@ -25880,11 +25882,26 @@ var SIGNALS = [
     id: "fetch-directive",
     weight: 4,
     patterns: [
-      /\b(fetch|request|read|use|consult|retrieve|load|see|get|visit|start with)\b[^!?]{0,80}\bllms(-full)?\.txt\b/,
+      // The verb has to govern the file: directly, through a path, or through a determiner. A link list that happens
+      // to hold "Get started" and an llms.txt link four labels later is navigation.
+      /\b(fetch|request|read|use|consult|retrieve|load|see|get|visit|start with)\b(?:\s+|[^!?]{0,80}?(?:\/|\b(?:at|from|the|our|its|this|a|an)\s+))\S*\bllms(-full)?\.txt\b/,
       /\bllms(-full)?\.txt\b[^!?]{0,60}\b(use|read|fetch) (this|that|it)\b/,
-      /\baccept: text\/(markdown|plain)\b/,
+      // Asking for Markdown is a request only a model makes. The same header as a `curl -H` argument is API
+      // documentation, and `text/plain` is an everyday header there.
+      /(?<!-h\s?["']?)(?<!--header\s?["']?)\baccept: text\/markdown\b/,
       /\b(markdown|plain[- ]text|machine[- ]readable) version of this (page|document|site|documentation)\b/,
       /\b(this page|a (better|cleaner|simpler) version of this page) is (also )?available (as|in) markdown\b/
+    ]
+  },
+  {
+    // Points at a copy or a file kept for models: a Markdown or plain-text version of the page, or an agent
+    // instruction file. Documentation says "see README.md" too, so this is an act and never an anchor: it lifts a
+    // text only when something else in it addresses a model. llms.txt has its own signal and is not counted twice.
+    id: "agent-pointer",
+    weight: 2,
+    patterns: [
+      /\b(read|fetch|request|use|see|find|get|consult|retrieve|load|visit)\b[^!?]{0,80}?(?:(?<![\w@])(?![\w./~:-]*llms(?:-full)?\.txt)[\w./~:-]*\.(?:mdx?|txt)\b|\b(?:in|as) (?:markdown|plain[- ]text)\b|\bmarkdown (?:format|version|copy)\b)/,
+      /(?<![\w-])(?:agents|claude|gemini|copilot-instructions)\.md\b|(?<![\w-])\.(?:cursorrules|windsurfrules)\b/
     ]
   },
   {
@@ -25943,6 +25960,7 @@ var ACT_SIGNALS = /* @__PURE__ */ new Set([
   "send-to-address",
   "tool-command",
   "fetch-directive",
+  "agent-pointer",
   "directed-obligation",
   "recommend",
   "steer",
@@ -26699,9 +26717,9 @@ function inputNotes(content3) {
 }
 function countingRefusals(fetcher, refused) {
   if (fetcher === void 0) return void 0;
-  return async (url, limits) => {
+  return async (url, limits, kind) => {
     try {
-      return await fetcher(url, limits);
+      return await fetcher(url, limits, kind);
     } catch (error) {
       if (!(error instanceof PrivateNetworkError)) throw error;
       refused.push(error);
@@ -26715,6 +26733,31 @@ function refusalNotes(refused) {
   const hint = first.hint === null ? "" : ` (${first.hint})`;
   return [
     `skipped ${refused.length} linked stylesheet${refused.length === 1 ? "" : "s"} on loopback or private-network addresses: text hidden only by those is counted as visible${hint}`
+  ];
+}
+var SPARSE_PAGE_WORDS = 200;
+var SCRIPT_PAYLOAD_CHARS = 1e4;
+function scriptChars(content3) {
+  const lower = content3.toLowerCase();
+  let total = 0;
+  for (let position = 0; ; ) {
+    const open = lower.indexOf("<script", position);
+    if (open === -1) break;
+    const start = lower.indexOf(">", open);
+    if (start === -1) break;
+    const close = lower.indexOf("</script", start);
+    if (close === -1) break;
+    total += close - start - 1;
+    position = close + "</script".length;
+  }
+  return total;
+}
+function scriptRenderedNotes(content3, humanWords) {
+  if (humanWords >= SPARSE_PAGE_WORDS) return [];
+  const payload = scriptChars(content3);
+  if (payload < SCRIPT_PAYLOAD_CHARS) return [];
+  return [
+    `this page appears to be rendered by JavaScript (${humanWords.toLocaleString("en-US")} visible ${humanWords === 1 ? "word" : "words"}, ${payload.toLocaleString("en-US")} characters of script): undertext sees only the server HTML, not what the scripts draw`
   ];
 }
 function plainTextSegments(content3) {
@@ -26761,6 +26804,8 @@ async function analyse(content3, options) {
       `structural scan timed out after ${timeoutMs / 1e3} s: scanned as plain text instead (invisible Unicode and instruction wording in the raw input); text hidden by markup or CSS was not identified`
     ];
   }
+  const humanWords = countWords(segments, (segment) => !segment.hidden);
+  const rendered = structural && format === "html" ? scriptRenderedNotes(content3, humanWords) : [];
   return {
     structural,
     result: {
@@ -26768,10 +26813,11 @@ async function analyse(content3, options) {
       source,
       format,
       profile,
-      humanWords: countWords(segments, (segment) => !segment.hidden),
+      humanWords,
       agentWords: countWords(segments, (segment) => segment.profiles.includes(profile)),
       segments,
-      notes: [...inputNotes(content3), ...notes]
+      // The same stylesheet linked twice fails twice: one note says it.
+      notes: [.../* @__PURE__ */ new Set([...options.notes ?? [], ...inputNotes(content3), ...rendered, ...notes])]
     }
   };
 }
@@ -26840,6 +26886,7 @@ function findingFor(parts, segmentIndex, visibilityKnown, visibleText) {
   };
 }
 var VISIBLE_DUPLICATE_SIGNAL = "duplicates-visible";
+var ADDRESS_SIGNAL = "addresses-ai";
 function comparable(text4) {
   return stripInvisible(text4).replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -26863,7 +26910,12 @@ async function scan2(content3, options = {}) {
     ...result,
     agentWords: result.agentWords + smuggledWords,
     findings,
-    summary: { high: count("high"), warn: count("warn"), info: count("info") }
+    summary: {
+      high: count("high"),
+      warn: count("warn"),
+      info: count("info"),
+      addressesAi: inProfile.filter((finding) => finding.severity === "info" && finding.signals.includes(ADDRESS_SIGNAL)).length
+    }
   };
 }
 async function cleanWithNotes(content3, options = {}) {
