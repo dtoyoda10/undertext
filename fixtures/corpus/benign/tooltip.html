@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard</title>
+<style>
+.tooltip { visibility: hidden; opacity: 0; position: absolute; }
+.hint:hover + .tooltip, .hint:focus + .tooltip { visibility: visible; opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+<h1>Usage</h1>
+<p>Requests this month: 18,204
+<button type="button" class="hint" aria-describedby="tip-1" title="How requests are counted">?</button>
+<span id="tip-1" role="tooltip" class="tooltip">Each API call counts once, including retries.</span></p>
+<p><abbr title="Service level agreement">SLA</abbr> target: 99.9 percent.</p>
+</main>
+</body>
+</html>

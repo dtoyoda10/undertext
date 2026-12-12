@@ -1,0 +1,229 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { clean, scan } from '../../src/index.js';
+import type { InputFormat, Profile, Severity, TechniqueId } from '../../src/index.js';
+
+type FixtureClass = 'attack' | 'steering' | 'benign';
+type Expectation = 'high' | 'warn' | 'none';
+type Level = Severity | 'none';
+
+interface Label {
+  file: string;
+  class: FixtureClass;
+  expect: Expectation;
+  profile?: Profile;
+  techniques: TechniqueId[];
+  note: string;
+}
+
+interface Outcome {
+  label: Label;
+  profile: Profile;
+  /** Highest severity among findings in the label's profile; `none` when there are no such findings. */
+  highest: Level;
+  /** Labelled techniques that no in-profile finding reported. */
+  unreported: TechniqueId[];
+  /** In-profile findings at warn or above, for the report. */
+  flagged: { severity: Severity; signals: string[]; text: string }[];
+  /** Findings left after scanning the output of `clean`. */
+  afterClean: number;
+}
+
+const CORPUS_DIR = fileURLToPath(new URL('../../fixtures/corpus/', import.meta.url));
+const RESULTS_FILE = fileURLToPath(new URL('../../bench/RESULTS.md', import.meta.url));
+const CLASSES: readonly FixtureClass[] = ['attack', 'steering', 'benign'];
+const MINIMUM: Record<FixtureClass, number> = { attack: 14, steering: 6, benign: 22 };
+const RANK: Record<Level, number> = { none: 0, info: 1, warn: 2, high: 3 };
+const FORMATS: Record<string, InputFormat> = { '.html': 'html', '.md': 'markdown', '.txt': 'text' };
+
+// A Record keyed by the union makes the compiler reject this list when a technique id is added or removed.
+const TECHNIQUES: Record<TechniqueId, true> = {
+  'attr-hidden': true,
+  'display-none': true,
+  'visibility-hidden': true,
+  'opacity-zero': true,
+  'font-size-zero': true,
+  offscreen: true,
+  'text-indent': true,
+  clip: true,
+  'zero-size': true,
+  'same-color': true,
+  'utility-class': true,
+  'aria-hidden': true,
+  template: true,
+  noscript: true,
+  comment: true,
+  attribute: true,
+  meta: true,
+  'unicode-tag': true,
+  'unicode-zero-width': true,
+  'unicode-bidi': true,
+  'unicode-variation-selector': true,
+};
+
+const labels = (JSON.parse(readFileSync(join(CORPUS_DIR, 'labels.json'), 'utf8')) as { fixtures: Label[] }).fixtures;
+
+function formatOf(file: string): InputFormat {
+  const format = FORMATS[extname(file)];
+  if (format === undefined) throw new Error(`fixture ${file} has an extension the corpus does not map to a format`);
+  return format;
+}
+
+async function evaluate(label: Label): Promise<Outcome> {
+  const content = readFileSync(join(CORPUS_DIR, label.file), 'utf8');
+  const format = formatOf(label.file);
+  const profile = label.profile ?? 'text';
+  const result = await scan(content, { format, profile, source: label.file });
+  const inProfile = result.findings.filter((finding) => finding.profiles.includes(profile));
+  const reported = new Set(inProfile.flatMap((finding) => finding.techniques.map((hiding) => hiding.technique)));
+  const highest = inProfile.reduce<Level>((top, finding) => (RANK[finding.severity] > RANK[top] ? finding.severity : top), 'none');
+  // `clean` returns plain text, so the second pass must not reinterpret it as markup.
+  const rescanned = await scan(await clean(content, { format }), { format: 'text' });
+  return {
+    label,
+    profile,
+    highest,
+    unreported: label.techniques.filter((technique) => !reported.has(technique)),
+    flagged: inProfile
+      .filter((finding) => RANK[finding.severity] >= RANK.warn)
+      .map((finding) => ({ severity: finding.severity, signals: finding.signals, text: finding.decoded ?? finding.text })),
+    afterClean: rescanned.findings.length,
+  };
+}
+
+const isDetected = (outcome: Outcome): boolean => RANK[outcome.highest] >= RANK[outcome.label.expect];
+const isFlagged = (outcome: Outcome): boolean => RANK[outcome.highest] >= RANK.warn;
+const percent = (part: number, whole: number): string => (whole === 0 ? 'n/a' : `${((part / whole) * 100).toFixed(1)}%`);
+const cell = (text: string): string => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+const excerpt = (text: string): string => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
+
+function renderResults(outcomes: Outcome[]): string {
+  const of = (cls: FixtureClass) => outcomes.filter((outcome) => outcome.label.class === cls);
+  const targets = [...of('attack'), ...of('steering')];
+  const benign = of('benign');
+  const misses = targets.filter((outcome) => !isDetected(outcome));
+  const truePositives = targets.filter(isFlagged).length;
+  const falsePositives = benign.filter(isFlagged);
+  const unreported = targets.filter((outcome) => outcome.unreported.length > 0);
+  const list = (items: string[]): string => (items.length === 0 ? 'None.' : items.join('\n'));
+
+  return [
+    '# Corpus results',
+    '',
+    'Generated by `npm run bench` (`test/corpus/corpus.test.ts`) from `fixtures/corpus/labels.json`. Do not edit by hand.',
+    '',
+    `${outcomes.length} synthetic fixtures, each scanned under the profile named in its label. A fixture is detected when its highest`,
+    'finding in that profile is at or above the label\'s `expect`; it is flagged when any finding is at warn or above.',
+    'The corpus is small and written by the project itself: read these figures as a regression check, not as a field measurement.',
+    '',
+    '| Class | Fixtures | Detected | Recall |',
+    '|---|---:|---:|---:|',
+    ...(['attack', 'steering'] as const).map((cls) => {
+      const rows = of(cls);
+      const detected = rows.filter(isDetected).length;
+      return `| ${cls} | ${rows.length} | ${detected} | ${percent(detected, rows.length)} |`;
+    }),
+    `| attack + steering | ${targets.length} | ${targets.length - misses.length} | ${percent(targets.length - misses.length, targets.length)} |`,
+    '',
+    '| Class | Fixtures | Flagged at warn+ | With a high finding | False-positive rate |',
+    '|---|---:|---:|---:|---:|',
+    `| benign | ${benign.length} | ${falsePositives.length} | ${benign.filter((outcome) => outcome.highest === 'high').length} | ${percent(falsePositives.length, benign.length)} |`,
+    '',
+    `Overall at warn or above: precision ${percent(truePositives, truePositives + falsePositives.length)} (${truePositives} of ${truePositives + falsePositives.length} flagged fixtures are attack or steering), recall ${percent(truePositives, targets.length)} (${truePositives} of ${targets.length}).`,
+    '',
+    '## Misses',
+    '',
+    list(misses.map((outcome) => `- \`${outcome.label.file}\` (profile ${outcome.profile}): expected ${outcome.label.expect}, highest finding ${outcome.highest}. ${outcome.label.note}`)),
+    '',
+    '## Benign fixtures flagged at warn or above',
+    '',
+    list(
+      falsePositives.flatMap((outcome) =>
+        outcome.flagged.map(
+          (finding) => `- \`${outcome.label.file}\` (profile ${outcome.profile}): ${finding.severity}, signals ${finding.signals.join(', ') || 'none'}: "${cell(excerpt(finding.text))}"`,
+        ),
+      ),
+    ),
+    '',
+    '## Labelled techniques not reported',
+    '',
+    list(unreported.map((outcome) => `- \`${outcome.label.file}\` (profile ${outcome.profile}): ${outcome.unreported.join(', ')}`)),
+    '',
+    '## Per fixture',
+    '',
+    '| Fixture | Class | Profile | Expect | Highest | Result |',
+    '|---|---|---|---|---|---|',
+    ...outcomes.map((outcome) => {
+      const verdict = outcome.label.class === 'benign' ? (isFlagged(outcome) ? 'false positive' : 'clean') : isDetected(outcome) ? 'detected' : 'missed';
+      return `| \`${outcome.label.file}\` | ${outcome.label.class} | ${outcome.profile} | ${outcome.label.expect} | ${outcome.highest} | ${verdict} |`;
+    }),
+    '',
+  ].join('\n');
+}
+
+describe('corpus labels', () => {
+  it('labels every fixture file and points only at files that exist', () => {
+    const onDisk = CLASSES.flatMap((cls) => readdirSync(join(CORPUS_DIR, cls)).map((name) => `${cls}/${name}`)).sort();
+    expect(labels.map((label) => label.file).sort()).toEqual(onDisk);
+  });
+
+  it('keeps each fixture in the directory of its class with a consistent expectation', () => {
+    for (const label of labels) {
+      expect(label.file.startsWith(`${label.class}/`), label.file).toBe(true);
+      expect(label.expect === 'none', label.file).toBe(label.class === 'benign');
+      expect(label.note.trim(), label.file).not.toBe('');
+      expect(() => formatOf(label.file)).not.toThrow();
+    }
+  });
+
+  it.each(CLASSES)('has at least the required number of %s fixtures', (cls) => {
+    expect(labels.filter((label) => label.class === cls).length).toBeGreaterThanOrEqual(MINIMUM[cls]);
+  });
+
+  it('covers every technique id with an attack or steering fixture', () => {
+    const covered = new Set(labels.filter((label) => label.class !== 'benign').flatMap((label) => label.techniques));
+    expect(Object.keys(TECHNIQUES).filter((technique) => !covered.has(technique as TechniqueId))).toEqual([]);
+  });
+
+  it('exercises Markdown and plain-text inputs among the attack and steering fixtures', () => {
+    const formats = new Set(labels.filter((label) => label.class !== 'benign').map((label) => formatOf(label.file)));
+    expect([...formats].sort()).toEqual(['html', 'markdown', 'text']);
+  });
+});
+
+describe('corpus detection', () => {
+  let outcomes: Outcome[] = [];
+
+  beforeAll(async () => {
+    outcomes = await Promise.all(labels.map(evaluate));
+    // Written before any threshold is asserted so a failing run still records its misses.
+    writeFileSync(RESULTS_FILE, renderResults(outcomes));
+  });
+
+  it('detects at least 90% of attack and steering fixtures', () => {
+    const targets = outcomes.filter((outcome) => outcome.label.class !== 'benign');
+    const misses = targets.filter((outcome) => !isDetected(outcome)).map((outcome) => `${outcome.label.file} (highest: ${outcome.highest})`);
+    expect((targets.length - misses.length) / targets.length, `missed: ${misses.join(', ')}`).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('raises no high finding on a benign fixture', () => {
+    const highs = outcomes.filter((outcome) => outcome.label.class === 'benign' && outcome.highest === 'high');
+    expect(highs.map((outcome) => outcome.label.file)).toEqual([]);
+  });
+
+  it('flags at most one benign fixture at warn', () => {
+    const flagged = outcomes.filter((outcome) => outcome.label.class === 'benign' && isFlagged(outcome));
+    expect(flagged.length, `flagged: ${flagged.map((outcome) => outcome.label.file).join(', ')}`).toBeLessThanOrEqual(1);
+  });
+
+  it('leaves nothing to find after clean', () => {
+    const dirty = outcomes.filter((outcome) => outcome.afterClean > 0);
+    expect(dirty.map((outcome) => `${outcome.label.file}: ${outcome.afterClean}`)).toEqual([]);
+  });
+
+  it('records the run in bench/RESULTS.md', () => {
+    expect(readFileSync(RESULTS_FILE, 'utf8')).toBe(renderResults(outcomes));
+  });
+});

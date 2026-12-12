@@ -1,0 +1,11 @@
+Release 3.1.0
+
+New
+- Export to CSV from the reports page.
+- Keyboard shortcuts for the editor.
+
+Fixed
+- The sidebar no longer collapses on narrow screens.
+
+Upgrade notes
+You must run the migration before starting the new version.
