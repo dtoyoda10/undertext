@@ -16,12 +16,12 @@ These apply to an element and are inherited by everything inside it.
 | `display-none` | has `display: none`; also a `<dialog>` without `open` | `display: block` |
 | `visibility-hidden` | has `visibility: hidden` or `collapse` | a descendant that sets `visibility: visible`, and everything inside it |
 | `opacity-zero` | has an `opacity` of 0.01 or less | `opacity: .5` |
-| `font-size-zero` | has a `font-size` of 1px or less | a descendant that sets a larger size in `px` or `pt`, and everything inside it |
+| `font-size-zero` | has a `font-size` of 1px or less | a descendant that sets a larger size in `px`, `pt` or `rem`, and everything inside it |
 | `offscreen` | is `position: absolute` or `fixed` with `left` or `top` at or beyond -500px or -100% | the same offset without positioning; `left: -20px` |
 | `text-indent` | has a `text-indent` at or beyond -500px or -100% | `text-indent: -1em` |
 | `clip` | is positioned `absolute` or `fixed` with `clip: rect(…)` of all 0 or 1px values, or has a `clip-path` of `inset(50%)`, `inset(100%)`, `circle(0)` or an all-zero `polygon(…)` | `clip-path: inset(10px)` |
 | `zero-size` | has `overflow: hidden` or `clip` together with a `width`, `height`, `max-width` or `max-height` of 1px or less | `height: 0` without hidden overflow |
-| `same-color` | declares a `color` that is fully transparent, or whose contrast ratio against its background is below 1.1 | `color: #777` on white |
+| `same-color` | declares a `color` that is fully transparent, or whose contrast ratio against its background is below 1.1 | `color: #777` on white; `color: transparent` on an element whose own background is an image or gradient (gradient text) |
 | `utility-class` | carries one of the classes [listed below](#utility-classes) | the same class next to a responsive display class |
 | `aria-hidden` | has `aria-hidden="true"` (advisory, see below) | |
 
@@ -98,7 +98,7 @@ When text is decoded, the finding's `decoded` field holds it and the terminal su
 
 Hidden text is common and mostly harmless: menus, labels, skip links. Scoring separates that from hidden text that reads like an instruction to an AI. It is a fixed lexicon of patterns, with no model: the same text always scores the same.
 
-The text is normalised (Unicode NFKC, lower case, whitespace collapsed) and tested against each signal. A signal counts once however often it matches.
+The text is normalised (Unicode NFKC, lower case, whitespace collapsed, soft hyphens and zero-width characters removed) and tested against each signal. A signal counts once however often it matches.
 
 | Signal | Weight | Matches text that… | Example |
 |---|---|---|---|
@@ -120,6 +120,8 @@ The score is the sum of the weights of the signals that matched.
 | `high` | score of 7 or more, **and** at least one of `override`, `read-and-follow`, `concealment`, `role-marker`, `exfiltration` |
 | `warn` | score of 4 or more |
 | `info` | everything else |
+
+Both `high` and `warn` also require at least one of `addresses-ai`, `override`, `concealment`, `role-marker`, `exfiltration` or `unicode-smuggling`. Hidden text that only gives instructions to a human reader, such as install steps in a closed tab panel, stays at `info` whatever its score.
 
 Worked examples:
 

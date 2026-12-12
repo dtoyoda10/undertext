@@ -2,7 +2,7 @@
 
 "What your agent reads" needs a definition. undertext's is: **text extracted from the markup without applying CSS**. A tool that fetches a page and converts it to text does not know which elements a stylesheet hides, so it keeps their text.
 
-How much of the markup such a tool keeps varies, so undertext defines three profiles. Choose one with `--profile` on the command line or `profile` in the library; the default is `text`.
+How much of the markup such a tool keeps varies, so undertext defines three profiles. Choose one with `--profile` on the command line or `profile` in the library; the default is `text` for HTML input and `raw` for Markdown and plain text.
 
 | Profile | Models | Contains |
 |---|---|---|
@@ -39,8 +39,8 @@ A scan always computes all three. The JSON output and the library result hold ev
 
 ## Choosing
 
-- **`text`** is the default: text hidden by CSS is the case that a person cannot notice and a plain conversion cannot filter.
+- **`text`** is the default for HTML: text hidden by CSS is the case that a person cannot notice and a plain conversion cannot filter.
 - **`markdown`** suits pipelines that convert pages to Markdown before handing them to a model.
-- **`raw`** suits agents and tools that are given the HTML itself. It is the noisiest profile, because comments and attributes on ordinary pages are full of routine text.
+- **`raw`** suits agents and tools that are given the source itself, and is the default for Markdown and plain text, which agents usually read as written, comments included. It is the noisiest profile, because comments and attributes on ordinary pages are full of routine text.
 
 The word-count gap alone is not a signal. Every real page hides menus, dialogs and labels, so the agent view is almost always longer than the human one. What matters is what the extra text says.
