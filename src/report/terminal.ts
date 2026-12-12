@@ -47,7 +47,7 @@ export function renderTerminal(result: ScanResult, options: TerminalOptions): st
   if (options.minSeverity === 'warn' && routine > 0) {
     // "more" only makes sense when something was listed above it.
     const more = flagged > 0 ? 'more ' : '';
-    lines.push(`${routine} ${more}hidden ${routine === 1 ? 'span looks' : 'spans look'} routine (menus, labels). Show them with --all.`);
+    lines.push(`${routine} ${more}hidden ${routine === 1 ? 'span' : 'spans'} did not match the instruction lexicon. Show them with --all.`);
   }
 
   const elsewhereFlagged = elsewhere.filter((finding) => finding.severity !== 'info');

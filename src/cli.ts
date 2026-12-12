@@ -55,7 +55,7 @@ Usage:
   undertext demo --list                list the bundled fixtures
 
 Options:
-  --profile raw|text|markdown   agent profile (default: text)
+  --profile raw|text|markdown   agent profile (default: text for HTML, raw otherwise)
   --all                         list info findings too (default lists warn and high)
   --json                        print JSON to stdout instead of the summary
   --sarif                       print SARIF 2.1.0 to stdout instead of the summary
@@ -74,6 +74,12 @@ Start here: undertext demo
 `;
 
 const HELP_HINT = 'run undertext --help for usage';
+
+/** C0 except tab and newline, DEL and C1: a browser renders none of them, and a terminal obeys some (ESC, BEL, CR). */
+const CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/gu;
+/** Bytes that did not decode as UTF-8, and control characters no text format uses. */
+const BINARY_CHARACTERS = /\uFFFD|[^\P{Cc}\s]/gu;
+const BINARY_SHARE = 0.1;
 const ISSUES_URL = 'https://github.com/dtoyoda10/undertext/issues';
 
 function usage(message: string, hint: string = HELP_HINT): UndertextError {
@@ -178,6 +184,14 @@ async function report(result: ScanResult, args: ParsedArgs, io: CliIo): Promise<
   return met ? 1 : 0;
 }
 
+/** Notes about the input itself, so an all-clear over something that is not a page is never unqualified. */
+function inputNotes(content: string): string[] {
+  const suspect = content.match(BINARY_CHARACTERS)?.length ?? 0;
+  return suspect > content.length * BINARY_SHARE
+    ? [`input does not look like text (${suspect.toLocaleString('en-US')} undecodable or control characters): the result is not meaningful`]
+    : [];
+}
+
 async function readTarget(args: ParsedArgs, io: CliIo) {
   const fetcher = createFetcher();
   const input = await resolveInput(singleTarget(args), {
@@ -185,6 +199,9 @@ async function readTarget(args: ParsedArgs, io: CliIo) {
     fetcher,
     stdin: io.stdin,
   });
+  if (input.content.trim() === '') {
+    throw new UndertextError('input', `${input.source} is empty`, 'an empty input usually means the download or command that produced it failed');
+  }
   // Only a URL target may cause further network access, and only when its stylesheets are wanted.
   const fetchCss = input.baseUrl !== null && !args.options.has('--no-fetch-css');
   return { input, baseUrl: input.baseUrl ?? undefined, fetcher: fetchCss ? fetcher : undefined };
@@ -199,15 +216,17 @@ async function runScan(args: ParsedArgs, io: CliIo): Promise<number> {
     baseUrl,
     fetcher,
   });
-  return report(result, args, io);
+  return report({ ...result, notes: [...inputNotes(input.content), ...result.notes] }, args, io);
 }
 
 async function runClean(args: ParsedArgs, io: CliIo): Promise<number> {
   const { input, baseUrl, fetcher } = await readTarget(args, io);
   const { text, notes } = await cleanWithNotes(input.content, { format: input.format, baseUrl, fetcher });
-  io.stdout(text);
+  const removed = text.match(CONTROL_CHARACTERS)?.length ?? 0;
+  io.stdout(text.replace(CONTROL_CHARACTERS, ''));
   // stdout carries only the cleaned text; what could not be checked goes to stderr so a pipeline still sees it.
-  for (const note of notes) io.stderr(`note: ${scrub(note)}\n`);
+  const all = [...inputNotes(input.content), ...notes, ...(removed > 0 ? [`removed ${removed} control ${removed === 1 ? 'character' : 'characters'}`] : [])];
+  for (const note of all) io.stderr(`note: ${scrub(note)}\n`);
   return 0;
 }
 
@@ -232,7 +251,7 @@ async function runDemo(args: ParsedArgs, io: CliIo): Promise<number> {
     source: `fixtures/demo/${basename(demo.file)}`,
   });
   const machine = args.options.has('--json') || args.options.has('--sarif');
-  (machine ? io.stderr : io.stdout)(`demo "${demo.name}": ${demo.note}\n\n`);
+  (machine ? io.stderr : io.stdout)(`demo "${demo.name}": ${demo.note}\nfixture: ${demo.file}\n\n`);
   return report(result, args, io);
 }
 

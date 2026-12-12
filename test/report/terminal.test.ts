@@ -17,7 +17,7 @@ test('one flagged block, one routine span: the full line grammar', () => {
       '  hidden by class gl-hidden (utility-class): invisible to you, read by your agent',
       '  signals: addresses-ai, read-and-follow, obligation, recommend',
       '',
-      '1 more hidden span looks routine (menus, labels). Show them with --all.',
+      '1 more hidden span did not match the instruction lexicon. Show them with --all.',
       LIMITS,
       '',
     ].join('\n'),
@@ -39,7 +39,7 @@ test('no findings at all', () => {
 
 test('only routine spans: plural, without "more"', () => {
   const out = renderTerminal(result({ findings: [finding('F1'), finding('F2')], summary: { high: 0, warn: 0, info: 2 } }), plain);
-  expect(out).toContain('No hidden text addresses an AI agent.\n\n2 hidden spans look routine (menus, labels). Show them with --all.\n');
+  expect(out).toContain('No hidden text addresses an AI agent.\n\n2 hidden spans did not match the instruction lexicon. Show them with --all.\n');
 });
 
 test('plural headline, decoded payload, technique printed once, notes and other profiles', () => {
