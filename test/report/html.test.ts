@@ -1,0 +1,112 @@
+import { parse } from 'parse5';
+import type { DefaultTreeAdapterMap } from 'parse5';
+import { expect, test } from 'vitest';
+import { escapeHtml, renderHtml } from '../../src/report/html.js';
+import { finding, result, segment, workItem } from './sample.js';
+
+type Node = DefaultTreeAdapterMap['node'];
+type Element = DefaultTreeAdapterMap['element'];
+
+function inspect(document: string) {
+  const elements: Element[] = [];
+  let text = '';
+  let style = '';
+  const visit = (node: Node, inStyle: boolean) => {
+    if ('tagName' in node) elements.push(node);
+    if (node.nodeName === '#text' && 'value' in node) {
+      if (inStyle) style += node.value;
+      else text += node.value;
+    }
+    if ('childNodes' in node) for (const child of node.childNodes) visit(child, inStyle || node.nodeName === 'style');
+  };
+  visit(parse(document), false);
+  const attrs = elements.flatMap((element) => element.attrs);
+  return { elements, attrs, text, style, tags: new Set(elements.map((element) => element.tagName)) };
+}
+
+const SCRIPT = '<script>alert(1)</script>';
+const BREAKOUT = '"><img src=x onerror=1>';
+const hostile = `${SCRIPT} ${BREAKOUT} </style></mark> ' &amp;`;
+
+function hostileResult() {
+  const techniques = [{ technique: 'display-none' as const, detail: hostile }];
+  return result({
+    source: `https://example.com/${hostile}`,
+    segments: [segment(hostile, { blockStart: true }), segment(hostile, { hidden: true, techniques })],
+    findings: [
+      finding(`F1${BREAKOUT}`, { severity: 'high', text: hostile, decoded: hostile, signals: [hostile], techniques, segmentIndex: 1 }),
+      finding('F2', { severity: 'warn', text: hostile, techniques, profiles: ['raw'] }),
+    ],
+    summary: { high: 1, warn: 0, info: 0 },
+    notes: [hostile],
+  });
+}
+
+test.each([
+  ['work item', workItem],
+  ['hostile page', hostileResult],
+  ['empty page', () => result()],
+])('%s: no script, no external reference, fragment-only links', (_name, build) => {
+  const document = renderHtml(build());
+  const { tags, attrs, style } = inspect(document);
+  for (const tag of ['script', 'link', 'img', 'iframe', 'object', 'embed', 'base', 'form']) expect(tags.has(tag)).toBe(false);
+  expect(attrs.filter((attr) => attr.name === 'src')).toEqual([]);
+  expect(attrs.filter((attr) => attr.name.startsWith('on'))).toEqual([]);
+  expect(attrs.filter((attr) => attr.name === 'style')).toEqual([]);
+  for (const attr of attrs.filter((candidate) => candidate.name === 'href')) expect(attr.value.startsWith('#')).toBe(true);
+  expect(style).not.toContain('url(');
+  expect(style).not.toContain('http');
+  expect(style).toContain('prefers-color-scheme: dark');
+  expect(document.startsWith('<!doctype html>\n')).toBe(true);
+  expect(document).toContain('<meta charset="utf-8">');
+  expect(document).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`);
+});
+
+test('hostile page text appears only as escaped text', () => {
+  const document = renderHtml(hostileResult());
+  expect(document).not.toContain('<script');
+  expect(document).not.toContain('<img');
+  expect(document).not.toContain(BREAKOUT);
+  const { text, elements } = inspect(document);
+  expect(text).toContain(SCRIPT);
+  expect(text).toContain(BREAKOUT);
+  expect(text).toContain('https://example.com/');
+  // The hostile id stays inside its attribute instead of closing it.
+  const mark = elements.find((element) => element.tagName === 'mark');
+  expect(mark?.attrs).toEqual([
+    { name: 'class', value: 'sev-high' },
+    { name: 'id', value: `F1${BREAKOUT}` },
+  ]);
+});
+
+test('two panes: the human view omits hidden text, the agent view marks it', () => {
+  const document = renderHtml(workItem());
+  const [human, agent] = document.split('<h2>What your agent reads (profile text)</h2>');
+  expect(human).toContain('<h2>What you see</h2>');
+  expect(human).toContain('<p>Fix the login redirect Opened by a contributor</p>');
+  expect(human).not.toContain('GitLab AI Context');
+  expect(agent).toContain('<mark class="sev-high" id="F2"><span class="chip">F2 · HIGH · class gl-hidden</span>GitLab AI Context');
+  expect(agent).toContain('<mark class="sev-info" id="F1"><span class="chip">F1 · INFO · class sr-only</span>Skip to main content</mark>');
+  // The comment is outside the text profile: not in the pane, listed separately.
+  expect(agent?.split('<h2>Findings</h2>')[0]).not.toContain('build 1234');
+  expect(agent).toContain('<h2>Only in other profiles</h2>');
+  expect(agent).toContain('HTML comment (comment) · profile raw: "build 1234"');
+  expect(agent).toContain('<td class="id"><a href="#F2">F2</a></td>');
+  expect(agent).toContain('<td class="line">61</td>');
+});
+
+test('header carries the headline, counts, limits and version, and no timestamp', () => {
+  const document = renderHtml(workItem());
+  expect(document).toContain('<h1>undertext report</h1>');
+  expect(document).toContain('<p class="source">fixtures/demo/gitlab-work-item.html</p>');
+  expect(document).toContain('You see 1,214 words. Your agent sees 1,291 (profile: text).');
+  expect(document).toContain('<li class="badge sev-high">1 high</li>');
+  expect(document).toContain('Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.');
+  expect(document).toContain('undertext 0.1.0.');
+  expect(renderHtml(workItem())).toBe(document);
+});
+
+test('escapeHtml covers the five characters and control characters', () => {
+  expect(escapeHtml(`&<>"'`)).toBe('&amp;&lt;&gt;&quot;&#39;');
+  expect(escapeHtml('a\u0000b\u001Bc\nd\te')).toBe('a�b�c\nd\te');
+});
