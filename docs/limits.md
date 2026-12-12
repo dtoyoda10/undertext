@@ -8,6 +8,8 @@ A finding at `warn` or `high` means: this text is in the markup, a person lookin
 
 A clean result does not prove a page is safe to hand to an agent. Visible text can carry instructions too, and undertext does not judge visible text.
 
+**Known false positives.** The lexicon matches words, not intent. Hidden text that is written for people but names an AI product or uses the words "agent" or "assistant" while giving steps to follow can reach `warn` or `high`. The usual cases are closed tab panels with install instructions for coding assistants ("Open Cursor settings ... run this command ... follow the steps") and closed FAQ answers ("follow the instructions in the email ... contact a support agent"). Consecutive hidden blocks are scored as one text, so several closed panels in a row add up.
+
 ## What undertext cannot see
 
 **JavaScript.** Nothing is executed. Text that scripts inject, reveal or remove after the page loads is not seen, and a page built entirely on the client appears nearly empty. A fetch tool that does not run scripts receives the same static markup, so the agent view holds up; the human view of a script-heavy page is an approximation.
@@ -21,6 +23,7 @@ A clean result does not prove a page is safe to hand to an agent. Visible text c
 - States such as `:hover`, `:focus`, `:checked` and `:target`, and pseudo-elements, are ignored.
 - There is no layout. An element pushed out of view by a transform, a negative margin, another element stacked on top of it, or a scroll container is treated as visible.
 - There is no shadow DOM.
+- The SVG presentation attributes `display="none"` and `visibility="hidden"`, and `content-visibility: hidden`, are not treated as hiding.
 - The colour check uses declared colours only. A text colour inherited from an ancestor is not compared with the background, and gradients and background images are not considered.
 - Only the properties in [techniques.md](techniques.md) are tracked.
 

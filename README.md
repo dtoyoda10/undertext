@@ -316,6 +316,7 @@ Findings are leads, not verdicts. A finding means "this text is in the markup, a
 - **Approximate CSS cascade.** No `var()`, no `@import`, no layout, no shadow DOM, no `:hover`-style states. Media queries are evaluated against one fixed viewport, a 1280px-wide desktop screen: width queries that exclude it, `print` and `prefers-reduced-motion` are skipped, and queries undertext cannot decide (such as `prefers-color-scheme`) apply as if they matched.
 - **No pixels.** Text inside images, canvas, video or fonts is out of reach.
 - **Stylesheets it cannot read are ignored.** For files, stdin and `--no-fetch-css`, text hidden only by an external stylesheet counts as visible unless it uses a utility class undertext knows by name.
+- **False positives on instructions written for people.** Closed tab panels with install steps for a coding assistant, or closed FAQ answers that mention a "support agent", name an AI and tell the reader to follow steps, so they can be reported at `warn` or `high`.
 - **Utility classes are matched by name.** A class called `hidden` is treated as hiding even on a site that defines it differently.
 - **English lexicon, and a public one.** Hidden instructions in another language, or worded to avoid the listed patterns, are still found as hidden text but are likely to stay at `info`. They appear under `--all` and in the HTML report.
 - **`<details>` content counts as visible,** because a person can open it.
