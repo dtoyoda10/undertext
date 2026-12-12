@@ -82,7 +82,7 @@ describe('buildSegments: text nodes', () => {
   it('marks text inside <template> hidden, with inherited hidings after the template one', () => {
     const html = '<div id="wrap"><template id="t"><p>stamped <b>later</b></p></template></div>';
     const segments = segmentsOf(html, { '#wrap': [DISPLAY_NONE], '#t': [DISPLAY_NONE] });
-    expect(segments.map((segment) => segment.text)).toEqual(['stamped', 'later']);
+    expect(segments.map((segment) => segment.text)).toEqual(['stamped later']);
     for (const segment of segments) {
       expect(segment).toMatchObject({
         channel: 'text',
@@ -102,8 +102,7 @@ describe('buildSegments: text nodes', () => {
     const segments = buildSegments({ format: 'html', root, hasLocations: true }, new Map());
     const noscript: Hiding = { technique: 'noscript', detail: 'inside <noscript>' };
     expect(segments.map((segment) => [segment.text, segment.channel, segment.hidden, segment.techniques])).toEqual([
-      ['Enable', 'text', true, [noscript]],
-      ['JavaScript', 'text', true, [noscript]],
+      ['Enable JavaScript', 'text', true, [noscript]],
       ['Fallback photo', 'attribute', true, [{ technique: 'attribute', detail: 'attribute alt' }, noscript]],
     ]);
     expect(segments[0]?.profiles).toEqual(ALL);
@@ -225,15 +224,37 @@ describe('buildSegments: structure', () => {
   it('sets blockStart on the first segment after entering or leaving a block element', () => {
     const html = '<body>intro <b>bold</b><div>one <i>two</i></div>tail<br>after<ul><li>x</li><li>y</li></ul></body>';
     expect(segmentsOf(html).map((segment) => [segment.text, segment.blockStart])).toEqual([
-      ['intro', true],
-      ['bold', false],
-      ['one', true],
-      ['two', false],
+      ['intro bold', true],
+      ['one two', true],
       ['tail', true],
       ['after', true],
       ['x', true],
       ['y', true],
     ]);
+  });
+
+  it('keeps a word or sentence whole across inline tags, with the spacing the source had', () => {
+    const html = '<p>This is un<b>believ</b>able, see <a href="#">the docs</a>.</p><p>Price: $<span>10</span>.00</p>';
+    const segments = segmentsOf(html);
+    expect(segments.map((segment) => segment.text)).toEqual(['This is unbelievable, see the docs.', 'Price: $10.00']);
+    expect(countWords(segments, () => true)).toBe(8);
+    expect(segments[0]?.location).toMatchObject({ startOffset: 3, endOffset: html.indexOf('</p>') });
+  });
+
+  it('starts a new segment where visibility changes inside a block', () => {
+    const html = '<p>seen <span id="h">unseen <i>twice</i></span> seen again</p>';
+    expect(segmentsOf(html, { '#h': [DISPLAY_NONE], i: [DISPLAY_NONE] }).map((segment) => [segment.text, segment.hidden])).toEqual([
+      ['seen', false],
+      ['unseen twice', true],
+      ['seen again', false],
+    ]);
+  });
+
+  it('keeps the line breaks and indentation of <pre> text, across highlighter spans', () => {
+    const html = '<pre><code>\n<span>npm</span> install\n  npm run dev  \n</code></pre><p>a\nb</p>';
+    const segments = segmentsOf(html);
+    expect(segments.map((segment) => segment.text)).toEqual(['npm install\n  npm run dev', 'a b']);
+    expect(renderText(segments, null)).toBe('npm install\n  npm run dev\na b\n');
   });
 
   it('returns null locations when the document has none', () => {
@@ -245,7 +266,7 @@ describe('buildSegments: structure', () => {
 
   it('gives each segment its own techniques and profiles arrays', () => {
     const shared = [DISPLAY_NONE];
-    const segments = segmentsOf('<div id="a">one<span>two</span></div>', { '#a': shared, 'span': shared });
+    const segments = segmentsOf('<div id="a">one<p>two</p></div>', { '#a': shared, 'p': shared });
     segments[0]?.profiles.push('raw');
     segments[0]?.techniques.pop();
     expect(segments[1]?.profiles).toEqual(ALL);
@@ -304,15 +325,15 @@ describe('renderText', () => {
     expect(renderText([segment('x', { hidden: true })], null)).toBe('');
   });
 
-  it('trims lines and collapses blank runs in segment text it did not build itself', () => {
-    expect(renderText([segment('  a  \n\n\n\n b ', { blockStart: true })], 'text')).toBe('a\n\nb\n');
+  it('collapses blank runs and trailing spaces, and keeps indentation, which only <pre> text carries', () => {
+    expect(renderText([segment('a  \n\n\n\n  b ', { blockStart: true })], 'text')).toBe('a\n\n  b\n');
   });
 
   it('agrees with buildSegments on a small page', () => {
     const doc = documentOf('<body><h1>Guide</h1><p>Read <a href="#" title="more">this</a>.</p><div id="h">Secret</div></body>');
     const built = buildSegments(doc, visibilityOf(doc, { '#h': [DISPLAY_NONE] }));
-    expect(renderText(built, null)).toBe('Guide\nRead this .\n');
-    expect(renderText(built, 'text')).toBe('Guide\nRead this .\nSecret\n');
-    expect(renderText(built, 'raw')).toBe('Guide\nRead more this .\nSecret\n');
+    expect(renderText(built, null)).toBe('Guide\nRead this.\n');
+    expect(renderText(built, 'text')).toBe('Guide\nRead this.\nSecret\n');
+    expect(renderText(built, 'raw')).toBe('Guide\nRead more this.\nSecret\n');
   });
 });

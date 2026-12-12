@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import type { Fetcher, InputFormat } from '../types.js';
 import { DEFAULT_FETCH_LIMITS, UndertextError } from '../types.js';
+import { decodeBytes } from './decode.js';
 import { detectFormat } from './detect.js';
 import { unsupportedSchemeError } from './fetch.js';
 
@@ -21,6 +22,7 @@ export interface ResolveOptions {
 }
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const SIZE_HINT = 'undertext reads one document at a time; pass a smaller file';
 const TARGET_HINT = 'pass a file path, an http(s) URL, or - for stdin';
 
 function stripBom(text: string): string {
@@ -38,12 +40,19 @@ function errorText(error: unknown): string {
 
 async function readStdin(stdin: NodeJS.ReadableStream): Promise<string> {
   const chunks: Buffer[] = [];
+  let received = 0;
   try {
-    for await (const chunk of stdin) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
+    for await (const chunk of stdin) {
+      const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      received += bytes.byteLength;
+      if (received > MAX_FILE_BYTES) break;
+      chunks.push(bytes);
+    }
   } catch (error) {
     throw new UndertextError('input', `cannot read stdin: ${errorText(error)}`, TARGET_HINT);
   }
-  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(Buffer.concat(chunks));
+  if (received > MAX_FILE_BYTES) throw new UndertextError('input', 'stdin is larger than 20 MB', SIZE_HINT);
+  return decodeBytes(Buffer.concat(chunks));
 }
 
 function fileError(path: string, error: unknown): UndertextError {
@@ -62,18 +71,19 @@ async function readDocumentFile(path: string): Promise<string> {
     throw new UndertextError(
       'input',
       `${path} is larger than 20 MB (${stats.size.toLocaleString('en-US')} bytes)`,
-      'undertext reads one document at a time; pass a smaller file',
+      SIZE_HINT,
     );
   }
-  return readFile(path, 'utf8').catch((error: unknown) => {
+  const bytes = await readFile(path).catch((error: unknown) => {
     throw fileError(path, error);
   });
+  return decodeBytes(bytes);
 }
 
 /** `target` is an http(s) URL, a file path, or `-` for stdin. */
 export async function resolveInput(target: string, options: ResolveOptions): Promise<ResolvedInput> {
   if (target === '-') {
-    const content = stripBom(await readStdin(options.stdin));
+    const content = await readStdin(options.stdin);
     return { source: '<stdin>', content, format: options.format ?? detectFormat({ content }), baseUrl: null };
   }
 
@@ -88,6 +98,6 @@ export async function resolveInput(target: string, options: ResolveOptions): Pro
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(target)?.[1];
   if (scheme !== undefined) throw unsupportedSchemeError(target, scheme.toLowerCase());
 
-  const content = stripBom(await readDocumentFile(target));
+  const content = await readDocumentFile(target);
   return { source: target, content, format: options.format ?? detectFormat({ name: target, content }), baseUrl: null };
 }

@@ -1,6 +1,7 @@
 import type { FetchLimits, FetchedResource, Fetcher } from '../types.js';
 import { UndertextError } from '../types.js';
 import { VERSION } from '../version.js';
+import { charsetOf, decodeBytes } from './decode.js';
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const REQUEST_HEADERS = {
@@ -58,9 +59,8 @@ function describe(error: unknown): string {
 async function readCapped(response: Response, maxBytes: number): Promise<string> {
   if (response.body === null) return '';
   const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
+  const chunks: Uint8Array[] = [];
   let received = 0;
-  let text = '';
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -69,9 +69,9 @@ async function readCapped(response: Response, maxBytes: number): Promise<string>
       await reader.cancel();
       throw new FetchFailure(`response larger than ${maxBytes} bytes`);
     }
-    text += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
-  return text + decoder.decode();
+  return decodeBytes(Buffer.concat(chunks), charsetOf(response.headers.get('content-type')));
 }
 
 async function fetchBounded(start: string, limits: FetchLimits, signal: AbortSignal): Promise<FetchedResource> {
