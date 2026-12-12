@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a change in what undertext does.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        undertext stays small on purpose: static analysis only, no browser, no LLM, no runtime dependencies, no configuration file. Proposals that fit inside that are the easiest to accept.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do and where undertext fell short. A concrete page or pipeline helps.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The command, option or API you have in mind, and what it would print or return.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead
+    validations:
+      required: false
