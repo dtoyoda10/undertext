@@ -136,10 +136,29 @@ ${notes.map((note) => html`<li>${note}</li>\n`)}</ul>
 `;
 }
 
+/**
+ * A finding covers its whole run of hidden body text, which only visible text ends (see `findingUnits` in api.ts).
+ * The segments after the first carry the finding's colour without repeating its chip.
+ */
+function continuations(result: ScanResult, findings: readonly Finding[]): Map<number, Finding> {
+  const covered = new Map<number, Finding>();
+  for (const finding of findings) {
+    const first = result.segments[finding.segmentIndex];
+    if (first === undefined || !first.hidden || first.channel !== 'text') continue;
+    for (let index = finding.segmentIndex + 1; index < result.segments.length; index += 1) {
+      const segment = result.segments[index];
+      if (segment === undefined || !segment.hidden) break;
+      if (segment.channel === 'text') covered.set(index, finding);
+    }
+  }
+  return covered;
+}
+
 /** One self-contained HTML document: no external references, no script that evaluates page content. */
 export function renderHtml(result: ScanResult): string {
   const { inProfile, elsewhere } = splitByProfile(result);
   const bySegment = new Map(inProfile.map((finding) => [finding.segmentIndex, finding]));
+  const continued = continuations(result, inProfile);
 
   const humanView = pane(
     result,
@@ -151,7 +170,10 @@ export function renderHtml(result: ScanResult): string {
     (segment) => segment.profiles.includes(result.profile),
     (segment, index) => {
       const finding = bySegment.get(index);
-      if (finding === undefined) return html`${segment.text}`;
+      if (finding === undefined) {
+        const run = continued.get(index);
+        return run === undefined ? html`${segment.text}` : html`<mark class="${SEVERITY_CLASS[run.severity]}">${segment.text}</mark>`;
+      }
       const chip = `${finding.id} · ${SEVERITY_WORD[finding.severity]} · ${chipDetail(finding)}`;
       return html`<mark class="${SEVERITY_CLASS[finding.severity]}" id="${finding.id}"><span class="chip">${chip}</span>${segment.text}${decodedOf(finding)}</mark>`;
     },
