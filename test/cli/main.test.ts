@@ -141,6 +141,33 @@ test('clean reports what it could not check on stderr, keeping stdout for the te
   });
 });
 
+test('clean never writes page-supplied control characters to stdout', async () => {
+  vi.mocked(cleanWithNotes).mockResolvedValue({ text: 'hi \u001B]0;PWNED\u0007\u001B[2Jthere\r\u009B31m\u007F\n\tnext\n', notes: [] });
+  expect(await run(['clean', '-'])).toEqual({
+    code: 0,
+    stdout: 'hi ]0;PWNED[2Jthere31m\n\tnext\n',
+    stderr: 'note: removed 6 control characters\n',
+  });
+});
+
+test.each([['page.html'], ['clean']])('empty input is an error, not an all-clear (%s)', async (command) => {
+  vi.mocked(resolveInput).mockResolvedValue({ source: '<stdin>', content: ' \n', format: 'html', baseUrl: null });
+  expect(await run(command === 'clean' ? ['clean', '-'] : ['-', '--fail-on', 'warn'])).toEqual({
+    code: 3,
+    stdout: '',
+    stderr: 'undertext: <stdin> is empty\n  hint: an empty input usually means the download or command that produced it failed\n',
+  });
+  expect(scan).not.toHaveBeenCalled();
+  expect(cleanWithNotes).not.toHaveBeenCalled();
+});
+
+test('binary input is scanned with a note saying the result is not meaningful', async () => {
+  vi.mocked(resolveInput).mockResolvedValue({ source: 'blob.pdf', content: `%PDF-1.4 ${'\uFFFD\u0001'.repeat(20)}`, format: 'html', baseUrl: null });
+  const note = 'note: input does not look like text (40 undecodable or control characters): the result is not meaningful\n';
+  expect((await run(['blob.pdf'])).stdout).toContain(note);
+  expect((await run(['clean', 'blob.pdf'])).stderr).toBe(note);
+});
+
 test('--json and --sarif keep stdout machine-readable', async () => {
   const json = await run(['page.html', '--json']);
   expect(JSON.parse(json.stdout).results[0].summary).toEqual({ high: 1, warn: 0, info: 1 });
@@ -188,11 +215,11 @@ test('--all lists info findings', async () => {
 test('demo scans the default fixture offline and prints its provenance first', async () => {
   const { code, stdout } = await run(['demo']);
   expect(code).toBe(0);
-  expect(stdout.startsWith('demo "gitlab": Reconstruction for demonstration.\n\n')).toBe(true);
+  expect(stdout.startsWith('demo "gitlab": Reconstruction for demonstration.\nfixture: /pkg/fixtures/demo/gitlab-work-item.html\n\n')).toBe(true);
   expect(resolveInput).toHaveBeenCalledWith('/pkg/fixtures/demo/gitlab-work-item.html', expect.anything());
   expect(scan).toHaveBeenCalledWith('<p>x</p>', { format: 'html', profile: undefined, source: 'fixtures/demo/gitlab-work-item.html' });
   const json = await run(['demo', 'benign', '--json']);
-  expect(json.stderr).toBe('demo "benign": Synthetic page.\n\n');
+  expect(json.stderr).toBe('demo "benign": Synthetic page.\nfixture: /pkg/fixtures/demo/benign.html\n\n');
   expect(() => JSON.parse(json.stdout)).not.toThrow();
 });
 

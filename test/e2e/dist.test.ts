@@ -83,7 +83,7 @@ test('stdin: a display:none override is reported as high', () => {
   expect(status).toBe(1);
   expect(stdout).toContain('HIGH');
   expect(stdout).toContain('style display:none');
-  expect(stdout).toContain('You see 1 word. Your agent sees 11 (profile: text).');
+  expect(stdout).toContain('You see 1 word. Your agent sees 11 (profile: raw).');
 });
 
 test('errors are two lines on stderr with the documented exit codes', () => {

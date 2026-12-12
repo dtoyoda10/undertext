@@ -95,6 +95,21 @@ test('two panes: the human view omits hidden text, the agent view marks it', () 
   expect(agent).toContain('<td class="line">61</td>');
 });
 
+test('a block boundary carried by a hidden segment still separates the visible text around it', () => {
+  const srOnly = [{ technique: 'utility-class' as const, detail: 'class sr-only' }];
+  const document = renderHtml(
+    result({
+      segments: [
+        segment('Page title', { blockStart: true }),
+        segment('Skip to main content', { hidden: true, techniques: srOnly, blockStart: true }),
+        segment('Group / Project'),
+      ],
+    }),
+  );
+  const [human] = document.split('<h2>What your agent reads (profile text)</h2>');
+  expect(human).toContain('<p>Page title</p>\n<p>Group / Project</p>');
+});
+
 test('header carries the headline, counts, limits and version, and no timestamp', () => {
   const document = renderHtml(workItem());
   expect(document).toContain('<h1>undertext report</h1>');

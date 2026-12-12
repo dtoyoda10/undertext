@@ -75,9 +75,13 @@ function decodedOf(finding: Finding): Markup {
 
 function pane(result: ScanResult, pick: (segment: Segment) => boolean, renderSegment: (segment: Segment, index: number) => Markup): Markup[] {
   const paragraphs: Markup[][] = [];
+  // A block boundary carried by a segment this pane leaves out still separates what comes before and after it.
+  let pendingBreak = false;
   result.segments.forEach((segment, index) => {
+    pendingBreak ||= segment.blockStart;
     if (!pick(segment)) return;
-    if (segment.blockStart || paragraphs.length === 0) paragraphs.push([]);
+    if (pendingBreak || paragraphs.length === 0) paragraphs.push([]);
+    pendingBreak = false;
     const current = paragraphs.at(-1);
     current?.push(...(current.length === 0 ? [] : [SPACE]), renderSegment(segment, index));
   });
