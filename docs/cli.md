@@ -26,7 +26,7 @@ A directory is rejected as unreadable input (exit code 3) with a hint to pass on
 
 The format is decided in this order, and `--format` overrides all of it:
 
-1. The response content type, for URLs: `text/html` and `application/xhtml+xml` are HTML, `text/markdown` is Markdown, and `text/plain` falls through to the name.
+1. The response content type, for URLs (the page is requested with `Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8`, as a browser would; when the answer is still not HTML and the URL does not name a `.md` or `.txt` file, a note says which content type was analysed): `text/html` and `application/xhtml+xml` are HTML, `text/markdown` is Markdown, and `text/plain` falls through to the name.
 2. The file extension: `.html`, `.htm`, `.xhtml` are HTML; `.md`, `.markdown`, `.mdx` are Markdown; `.txt` is plain text.
 3. The first 2,048 characters of the content: anything that looks like HTML is HTML, everything else is Markdown.
 
@@ -147,7 +147,8 @@ note: <a non-fatal problem, such as a stylesheet that could not be fetched>
 Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.
 ```
 
-- The count line reads `No hidden text addresses an AI agent.` when no finding in the profile is at `warn` or above.
+- The count line reads `No hidden text addresses an AI agent.` only when no hidden text in the profile carries the `addresses-ai` signal. When some does but none reaches `warn`, it reads `1 hidden block addresses AI agents without instructing them (info). Show it with --all.` (the hint is dropped under `--all`).
+- A finding with no hiding technique, which only the timed-out plain-text fallback produces, prints `not known to be hidden: the structure was not analysed, so you may see this line too` in place of the `hidden by` line.
 - One block is printed per listed finding. `line <line>` is omitted when the text has no position in the source (Markdown input). `decoded:` appears only when something was decoded, and `signals:` only when a signal matched.
 - The "did not match the instruction lexicon" line appears only without `--all`, and only when there are `info` findings.
 - The "only under --profile raw" line appears when findings at `warn` or above exist outside the selected profile.
@@ -180,7 +181,7 @@ The report for `undertext demo --html report.html`:
 }
 ```
 
-Each result is a `ScanResult` exactly as described in [api.md](api.md#scanresult), including every segment of both views. Output is indented by two spaces and ends with a newline.
+Each result is a `ScanResult` as described in [api.md](api.md#scanresult), including every segment of both views, with two differences that keep one large hidden payload from dominating the output. The `text` of a finding or segment is cut at 2,000 characters. Every finding carries `textLength`, the full length of its text; a segment carries `textLength` only when its text was cut. Output is indented by two spaces and ends with a newline.
 
 ```
 undertext page.html --json | jq '.results[0].summary'

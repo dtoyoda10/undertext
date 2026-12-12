@@ -18,7 +18,7 @@ A clean result does not prove a page is safe to hand to an agent. Visible text c
 
 ## What undertext cannot see
 
-**JavaScript.** Nothing is executed. Text that scripts inject, reveal or remove after the page loads is not seen, and a page built entirely on the client appears nearly empty. A fetch tool that does not run scripts receives the same static markup, so the agent view holds up; the human view of a script-heavy page is an approximation.
+**JavaScript.** Nothing is executed. Text that scripts inject, reveal or remove after the page loads is not seen, and a page built entirely on the client appears nearly empty. When the server HTML holds under 200 visible words and at least 10,000 characters of inline script, a note says the page appears to be rendered by JavaScript; a page that loads all its code from external files gets no such note. A fetch tool that does not run scripts receives the same static markup, so the agent view holds up; the human view of a script-heavy page is an approximation.
 
 **The full CSS cascade.** Style resolution is deliberately small:
 

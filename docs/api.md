@@ -27,7 +27,7 @@ const html = await (await fetch('https://example.com/')).text();
 const text = await clean(html);
 ```
 
-`CleanOptions` is `format`, `source`, `baseUrl`, `fetcher` and `timeoutMs` from `ScanOptions` below.
+`CleanOptions` is `format`, `source`, `baseUrl`, `fetcher`, `timeoutMs` and `notes` from `ScanOptions` below.
 
 ## `scan(content, options?)`
 
@@ -60,6 +60,7 @@ if (result.summary.high > 0) {
 | `baseUrl` | `string` | none | Base for resolving linked stylesheets. |
 | `fetcher` | `Fetcher` | none | Used to fetch linked stylesheets. Without it nothing is fetched and skipped stylesheets are recorded in `notes`. |
 | `timeoutMs` | `number` | `20000` | Time budget for parsing the content and building the views. Past it the content is scanned as plain text and a note is added to `notes`. |
+| `notes` | `string[]` | none | Notes about how the content was obtained, placed first in the result's `notes`. The command line uses it to say that a URL answered with something other than HTML. |
 
 ### `ScanResult`
 
@@ -73,7 +74,7 @@ if (result.summary.high > 0) {
 | `agentWords` | `number` | Words in the segments the selected profile contains, plus the words decoded from invisible characters in them. |
 | `segments` | `Segment[]` | Every run of text, in document order. |
 | `findings` | `Finding[]` | Every hidden text in any profile, sorted by severity (high first), then document order. |
-| `summary` | `{ high, warn, info }` | Counts of the findings whose `profiles` include the selected profile. |
+| `summary` | `{ high, warn, info, addressesAi }` | Counts of the findings whose `profiles` include the selected profile. `addressesAi` counts the `info` findings that carry the `addresses-ai` signal: hidden text that speaks to an AI without asking anything of it. |
 | `notes` | `string[]` | Non-fatal problems, such as a stylesheet that was skipped or could not be parsed. |
 
 `findings` holds findings for every profile. To get the ones the selected profile contains, filter on `finding.profiles.includes(result.profile)`; `summary` already does.
@@ -117,7 +118,7 @@ Visible text is the page's own content and is not scored. When visible text carr
 A page may hide text with rules in a linked stylesheet. `scan` and `clean` read those rules only when you give them both a `baseUrl` and a `fetcher`:
 
 ```ts
-type Fetcher = (url: string, limits: FetchLimits) => Promise<FetchedResource>;
+type Fetcher = (url: string, limits: FetchLimits, kind?: 'page' | 'stylesheet') => Promise<FetchedResource>;
 
 interface FetchLimits {
   timeoutMs: number; // for the whole request, redirects included
@@ -133,7 +134,7 @@ interface FetchedResource {
 }
 ```
 
-undertext calls the fetcher once per linked stylesheet, for at most `MAX_LINKED_STYLESHEETS` (32) of them, passing `STYLESHEET_FETCH_LIMITS` (5 s, 1 MB, 3 redirects). The fetcher is expected to enforce the limits it is given and to reject when one is breached. A rejection is recorded in `result.notes`; it does not fail the scan.
+undertext calls the fetcher once per linked stylesheet with `kind` set to `'stylesheet'` (so it can send `Accept: text/css`), for at most `MAX_LINKED_STYLESHEETS` (32) of them, passing `STYLESHEET_FETCH_LIMITS` (5 s, 1 MB, 3 redirects). The fetcher is expected to enforce the limits it is given and to reject when one is breached. A rejection is recorded in `result.notes`; it does not fail the scan.
 
 The capped fetcher the command line uses is not part of the library in this version, so you supply your own. A minimal one:
 

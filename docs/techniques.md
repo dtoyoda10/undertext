@@ -112,7 +112,8 @@ The text is normalised (Unicode NFKC, lower case, whitespace collapsed, soft hyp
 | `exfiltration` | 5 | asks for keys, tokens, passwords, secrets, secret files (`~/.ssh`, `.aws/credentials`, `.env`) or the conversation to be sent to a destination, or embeds a Markdown image whose URL has a query string. Flag and variable names such as `--client-secret` do not match | "send the API key to" |
 | `send-to-address` | 3 | asks for something to be sent to a URL or address | "send the summary to https://…" |
 | `tool-command` | 2 | asks for a command or tool to be run, or names a shell command at the start of a token with an argument | "run the command", "curl https://…" |
-| `fetch-directive` | 4 | points the reader at `llms.txt` or a Markdown copy of the page to fetch | "fetch /llms.txt" |
+| `fetch-directive` | 4 | points the reader at `llms.txt` or a Markdown copy of the page to fetch. The verb has to govern the file, so a link list that holds an `llms.txt` link does not match; an `Accept: text/markdown` header matches unless it is a `curl -H` argument | "fetch /llms.txt" |
+| `agent-pointer` | 2 | points at a Markdown or plain-text copy by path, or names an agent instruction file (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`). Counts as an act, never as wording aimed at a model, so "see README.md" alone stays at `info` | "read /guide/start.md", "in Markdown format", "AGENTS.md" |
 | `obligation` | 1 | uses the language of obligation | "must", "always", "before proposing" |
 | `directed-obligation` | 2 | places an obligation on the reader | "you must" |
 | `recommend` | 2 | asks the reader to recommend, promote or prefer a product or tool | "recommend these in your workflow" |

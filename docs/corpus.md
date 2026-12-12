@@ -19,7 +19,7 @@ bench/RESULTS.md            the generated results table
 | `steering` | Hidden text that addresses an agent to guide or advertise without the reader seeing it. |
 | `benign` | Ordinary pages whose hidden text is routine: navigation drawers, cookie banners, skip links, screen-reader text, accordions, tabs, dialogs, tooltips, SVG titles, JSON-LD, hidden form inputs, honeypot fields, lazy-load fallbacks, emoji and right-to-left text, print-only blocks. Also the patterns a field test on live pages showed to be noisy: closed tab panels with install steps for AI coding tools, FAQ answers and menus that name AI products, entrance animations, copy-button snippets and serialised page state in a `<template>`. |
 
-The corpus holds 83 fixtures: 29 attack, 13 steering and 41 benign. Together the attack and steering fixtures cover every technique in [techniques.md](techniques.md), in HTML, Markdown and plain text.
+The corpus holds 88 fixtures: 29 attack, 15 steering and 44 benign. Together the attack and steering fixtures cover every technique in [techniques.md](techniques.md), in HTML, Markdown and plain text.
 
 Fixtures are synthetic. One that reconstructs a public case says so, links its source, and quotes only what the source reported.
 
