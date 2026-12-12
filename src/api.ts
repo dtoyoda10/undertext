@@ -74,8 +74,13 @@ export async function scan(content: string, options: ScanOptions = {}): Promise<
   return { ...result, findings, summary: { high: count('high'), warn: count('warn'), info: count('info') } };
 }
 
+/** `clean`, plus the notes the pipeline recorded (skipped stylesheets and the like) for the CLI to print on stderr. */
+export async function cleanWithNotes(content: string, options: CleanOptions = {}): Promise<{ text: string; notes: string[] }> {
+  const { result } = await segmentsOf(content, options);
+  return { text: stripInvisible(renderText(result.segments, null)), notes: result.notes };
+}
+
 /** The text a person sees, with invisible Unicode removed. Performs no network access unless given a fetcher. */
 export async function clean(content: string, options: CleanOptions = {}): Promise<string> {
-  const { result } = await segmentsOf(content, options);
-  return stripInvisible(renderText(result.segments, null));
+  return (await cleanWithNotes(content, options)).text;
 }
