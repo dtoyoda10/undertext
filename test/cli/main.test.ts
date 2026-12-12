@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
-import { clean, scan } from '../../src/api.js';
+import { cleanWithNotes, scan } from '../../src/api.js';
 import type { CliIo } from '../../src/cli.js';
 import { main } from '../../src/cli.js';
 import { listDemos } from '../../src/demo.js';
@@ -14,7 +14,7 @@ import { result, workItem } from '../report/sample.js';
 
 // The CLI's own duties (arguments, colour, exit codes, what it hands to the pipeline) are tested against a
 // stubbed pipeline; test/cli/pipeline.test.ts runs the real one.
-vi.mock('../../src/api.js', () => ({ scan: vi.fn(), clean: vi.fn() }));
+vi.mock('../../src/api.js', () => ({ scan: vi.fn(), cleanWithNotes: vi.fn() }));
 vi.mock('../../src/input/resolve.js', () => ({ resolveInput: vi.fn() }));
 vi.mock('../../src/input/fetch.js', () => ({ createFetcher: () => FETCHER }));
 vi.mock('../../src/demo.js', () => ({ listDemos: vi.fn() }));
@@ -40,7 +40,7 @@ async function run(argv: string[], io: Partial<CliIo> = {}) {
 
 beforeEach(() => {
   vi.mocked(scan).mockReset().mockResolvedValue(workItem());
-  vi.mocked(clean).mockReset().mockResolvedValue('Visible text\n');
+  vi.mocked(cleanWithNotes).mockReset().mockResolvedValue({ text: 'Visible text\n', notes: [] });
   vi.mocked(resolveInput).mockReset().mockResolvedValue({ source: 'page.html', content: '<p>x</p>', format: 'html', baseUrl: null });
   vi.mocked(listDemos)
     .mockReset()
@@ -122,14 +122,23 @@ test('a fetcher reaches the pipeline only for URL targets without --no-fetch-css
   await run(['https://example.com/', '--no-fetch-css']);
   expect(vi.mocked(scan).mock.lastCall?.[1]).toMatchObject({ baseUrl: 'https://example.com/', fetcher: undefined });
   await run(['clean', 'https://example.com/']);
-  expect(clean).toHaveBeenLastCalledWith('x', { format: 'html', baseUrl: 'https://example.com/', fetcher: FETCHER });
+  expect(cleanWithNotes).toHaveBeenLastCalledWith('x', { format: 'html', baseUrl: 'https://example.com/', fetcher: FETCHER });
   await run(['clean', 'https://example.com/', '--no-fetch-css']);
-  expect(vi.mocked(clean).mock.lastCall?.[1]).toMatchObject({ fetcher: undefined });
+  expect(vi.mocked(cleanWithNotes).mock.lastCall?.[1]).toMatchObject({ fetcher: undefined });
 });
 
 test('clean prints only the text', async () => {
   expect(await run(['clean', '-'])).toEqual({ code: 0, stdout: 'Visible text\n', stderr: '' });
   expect(resolveInput).toHaveBeenCalledWith('-', expect.anything());
+});
+
+test('clean reports what it could not check on stderr, keeping stdout for the text', async () => {
+  vi.mocked(cleanWithNotes).mockResolvedValue({ text: 'Visible text\n', notes: ['skipped 1 linked stylesheet (not fetched)', 'a\u001b[31mb'] });
+  expect(await run(['clean', '-'])).toEqual({
+    code: 0,
+    stdout: 'Visible text\n',
+    stderr: 'note: skipped 1 linked stylesheet (not fetched)\nnote: a\uFFFD[31mb\n',
+  });
 });
 
 test('--json and --sarif keep stdout machine-readable', async () => {

@@ -40,7 +40,7 @@ Computes the human view and the agent view of the target and prints a summary of
 
 ### `undertext clean <target>`
 
-Prints the text a person would see, with invisible Unicode removed, to stdout and nothing else. Accepts `--format`, `--no-fetch-css` and `--no-color`.
+Prints the text a person would see, with invisible Unicode removed, to stdout and nothing else. Anything it could not check, such as linked stylesheets it did not read, is reported as `note:` lines on stderr. Accepts `--format`, `--no-fetch-css` and `--no-color`.
 
 ```
 undertext clean https://example.com/docs/page > page.txt

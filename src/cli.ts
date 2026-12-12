@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { clean, scan } from './api.js';
+import { cleanWithNotes, scan } from './api.js';
 import { listDemos } from './demo.js';
 import { createFetcher } from './input/fetch.js';
 import { resolveInput } from './input/resolve.js';
@@ -204,7 +204,10 @@ async function runScan(args: ParsedArgs, io: CliIo): Promise<number> {
 
 async function runClean(args: ParsedArgs, io: CliIo): Promise<number> {
   const { input, baseUrl, fetcher } = await readTarget(args, io);
-  io.stdout(await clean(input.content, { format: input.format, baseUrl, fetcher }));
+  const { text, notes } = await cleanWithNotes(input.content, { format: input.format, baseUrl, fetcher });
+  io.stdout(text);
+  // stdout carries only the cleaned text; what could not be checked goes to stderr so a pipeline still sees it.
+  for (const note of notes) io.stderr(`note: ${scrub(note)}\n`);
   return 0;
 }
 
