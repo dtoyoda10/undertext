@@ -43,8 +43,10 @@ Computes the human view and the agent view of the target and prints a summary of
 Prints the text a person would see, with invisible Unicode removed, to stdout and nothing else. Accepts `--format`, `--no-fetch-css` and `--no-color`.
 
 ```
-curl -s https://example.com/docs/page | undertext clean - > page.txt
+undertext clean https://example.com/docs/page > page.txt
 ```
+
+Pass the URL itself when you can. Piped or file input (`curl ... | undertext clean -`) works too, but linked stylesheets are then not read, so text hidden only by an external stylesheet stays in the output.
 
 ### `undertext demo [name]`
 
@@ -208,5 +210,5 @@ undertext page.html --profile raw --all
 Feed an agent only what a person would read:
 
 ```
-curl -s https://example.com/docs/page | undertext clean -
+undertext clean https://example.com/docs/page
 ```

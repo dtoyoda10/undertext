@@ -100,8 +100,10 @@ Exit code 1 means a finding met the threshold; 2 is a usage error; 3 means the i
 `undertext clean` prints only the text a person would see, with invisible Unicode removed. Put it between your fetch step and your agent or index.
 
 ```
-curl -s https://example.com/docs/page | undertext clean - > page.txt
+undertext clean https://example.com/docs/page > page.txt
 ```
+
+Given a URL, `clean` also reads the page's linked stylesheets. Piped or file input (`curl ... | undertext clean -`) works too, but those stylesheets are then not read, so text hidden only by an external stylesheet stays in the output.
 
 The same thing as a library, with types:
 
