@@ -1,9 +1,11 @@
-import { compile, selectAll } from 'css-select';
+import { selectAll } from 'css-select';
 import { isText } from 'domhandler';
 import type { AnyNode, Element } from 'domhandler';
 import type { DeclaredStyle, ParsedDocument, StyleOptions, StyleResolution, TrackedProperty } from '../internal.js';
 import { MAX_LINKED_STYLESHEETS, STYLESHEET_FETCH_LIMITS } from '../types.js';
 import type { Fetcher } from '../types.js';
+import { chainMatcher } from './match.js';
+import type { CompoundCache } from './match.js';
 import { isExcludedMedia, parseInlineStyle, parseStylesheet } from './rules.js';
 import type { SelectorKey, Specificity, StyleDeclaration, StyleRule } from './rules.js';
 
@@ -22,6 +24,12 @@ interface Sheet {
 }
 
 const INLINE_SPECIFICITY: Specificity = [0, 0, 0];
+
+/** Wall-clock allowance for matching every selector of a document; a page must not be able to stall a scan. */
+const MATCHING_BUDGET_MS = 10_000;
+const DEADLINE_CHECK_INTERVAL = 64;
+
+const UNSEEN_CONSEQUENCE = 'text hidden only by those is counted as visible';
 
 function outranksOrTies(candidate: Rank, current: Rank): boolean {
   for (let index = 0; index < candidate.length; index += 1) {
@@ -62,17 +70,19 @@ function indexElements(root: AnyNode): ElementIndex {
   return index;
 }
 
-/** Elements matching `selector`, in document order; none when css-select rejects the selector. */
-function matchSelector(rule: StyleRule, index: ElementIndex): Element[] {
+/** Elements matching the rule's selector, in document order; null when it cannot be evaluated (unsupported, or out of time). */
+function matchSelector(rule: StyleRule, index: ElementIndex, compounds: CompoundCache, deadline: number): Element[] | null {
   if (rule.needs.some((need) => !index.by[need.kind].has(need.name))) return [];
   const candidates = rule.key === null ? index.all : (index.by[rule.key.kind].get(rule.key.name) ?? []);
   if (candidates.length === 0) return [];
-  try {
-    const matches = compile<AnyNode, Element>(rule.selector);
-    return candidates.filter((element) => matches(element));
-  } catch {
-    return [];
+  const matches = chainMatcher(rule.parts, compounds);
+  if (matches === null) return null;
+  const matched: Element[] = [];
+  for (const [position, element] of candidates.entries()) {
+    if (position % DEADLINE_CHECK_INTERVAL === 0 && Date.now() > deadline) return null;
+    if (matches(element)) matched.push(element);
   }
+  return matched;
 }
 
 function isStylesheetLink(element: Element): boolean {
@@ -142,8 +152,9 @@ async function collectSheets(doc: ParsedDocument, options: StyleOptions, notes: 
   const sheets = await Promise.all(pending);
   notes.push(...fetchNotes.flat());
   if (skipped > 0) {
-    const reason = fetcher === undefined ? 'not fetched' : base === undefined ? 'no base URL' : `limit ${MAX_LINKED_STYLESHEETS}`;
-    notes.push(`skipped ${plural(skipped)} (${reason})`);
+    if (fetcher === undefined) notes.push(`skipped ${plural(skipped)} (not fetched)`);
+    else if (base === undefined) notes.push(`skipped ${plural(skipped)} (no base URL)`);
+    else notes.push(`skipped ${plural(skipped)} (limit ${MAX_LINKED_STYLESHEETS}): ${UNSEEN_CONSEQUENCE}`);
   }
   return sheets;
 }
@@ -170,9 +181,14 @@ export async function resolveStyles(doc: ParsedDocument, options: StyleOptions):
   };
 
   const index = indexElements(doc.root);
-  const matches = new Map<string, Element[]>();
+  const matches = new Map<string, Element[] | null>();
+  const compounds: CompoundCache = new Map();
   let sawImport = false;
-  for (const sheet of await collectSheets(doc, options, notes)) {
+  let unevaluated = 0;
+  let outOfTime = false;
+  const sheets = await collectSheets(doc, options, notes);
+  const deadline = Date.now() + MATCHING_BUDGET_MS;
+  for (const sheet of sheets) {
     if (sheet.text === null) continue;
     const parsed = parseStylesheet(sheet.text);
     if (!parsed) {
@@ -180,16 +196,26 @@ export async function resolveStyles(doc: ParsedDocument, options: StyleOptions):
       continue;
     }
     sawImport ||= parsed.hasImport;
+    unevaluated += parsed.unevaluated;
     for (const rule of parsed.rules) {
       let elements = matches.get(rule.selector);
-      if (!elements) {
-        elements = matchSelector(rule, index);
+      if (elements === undefined) {
+        elements = matchSelector(rule, index, compounds, deadline);
         matches.set(rule.selector, elements);
       }
-      for (const element of elements) apply(element, rule.declarations, false, rule.specificity);
+      if (elements === null) {
+        unevaluated += 1;
+        outOfTime ||= Date.now() > deadline;
+      } else {
+        for (const element of elements) apply(element, rule.declarations, false, rule.specificity);
+      }
     }
   }
   if (sawImport) notes.push('@import not followed');
+  if (outOfTime) notes.push(`stopped evaluating style rules after ${MATCHING_BUDGET_MS / 1000} s`);
+  if (unevaluated > 0) {
+    notes.push(`${unevaluated} style ${unevaluated === 1 ? 'rule' : 'rules'} could not be evaluated: ${UNSEEN_CONSEQUENCE}`);
+  }
 
   for (const element of select('[style]', doc.root)) {
     const declarations = parseInlineStyle(element.attribs.style ?? '');
