@@ -23,7 +23,7 @@ Returns the text a person would see, with invisible Unicode removed. Blocks are 
 ```ts
 import { clean } from 'undertext';
 
-const html = await (await fetch('https://example.com/docs/page')).text();
+const html = await (await fetch('https://example.com/')).text();
 const text = await clean(html);
 ```
 
@@ -55,7 +55,7 @@ if (result.summary.high > 0) {
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `format` | `'html' \| 'markdown' \| 'text'` | detected from the content | How to parse the content. Detection chooses between HTML and Markdown; pass `'text'` for plain text. |
-| `profile` | `'raw' \| 'text' \| 'markdown'` | `'text'` | Which agent profile the word count and summary use. See [profiles.md](profiles.md). |
+| `profile` | `'raw' \| 'text' \| 'markdown'` | `'text'` for HTML, `'raw'` for Markdown and plain text | Which agent profile the word count and summary use. See [profiles.md](profiles.md). |
 | `source` | `string` | `'<string>'` | A label stored in the result. |
 | `baseUrl` | `string` | none | Base for resolving linked stylesheets. |
 | `fetcher` | `Fetcher` | none | Used to fetch linked stylesheets. Without it nothing is fetched and skipped stylesheets are recorded in `notes`. |
@@ -69,7 +69,7 @@ if (result.summary.high > 0) {
 | `format` | `InputFormat` | The format the content was parsed as. |
 | `profile` | `Profile` | The selected agent profile. |
 | `humanWords` | `number` | Words in the segments a person sees. |
-| `agentWords` | `number` | Words in the segments the selected profile contains. |
+| `agentWords` | `number` | Words in the segments the selected profile contains, plus the words decoded from invisible characters in them. |
 | `segments` | `Segment[]` | Every run of text, in document order. |
 | `findings` | `Finding[]` | Every hidden text in any profile, sorted by severity (high first), then document order. |
 | `summary` | `{ high, warn, info }` | Counts of the findings whose `profiles` include the selected profile. |
@@ -132,7 +132,7 @@ interface FetchedResource {
 }
 ```
 
-undertext calls the fetcher once per linked stylesheet, for at most `MAX_LINKED_STYLESHEETS` (8) of them, passing `STYLESHEET_FETCH_LIMITS` (5 s, 1 MB, 3 redirects). The fetcher is expected to enforce the limits it is given and to reject when one is breached. A rejection is recorded in `result.notes`; it does not fail the scan.
+undertext calls the fetcher once per linked stylesheet, for at most `MAX_LINKED_STYLESHEETS` (32) of them, passing `STYLESHEET_FETCH_LIMITS` (5 s, 1 MB, 3 redirects). The fetcher is expected to enforce the limits it is given and to reject when one is breached. A rejection is recorded in `result.notes`; it does not fail the scan.
 
 The capped fetcher the command line uses is not part of the library in this version, so you supply your own. A minimal one:
 
@@ -154,7 +154,7 @@ const fetcher: Fetcher = async (url, limits) => {
   };
 };
 
-const pageUrl = 'https://example.com/docs/page';
+const pageUrl = 'https://example.com/';
 const html = await (await fetch(pageUrl)).text();
 const result = await scan(html, { source: pageUrl, baseUrl: pageUrl, fetcher });
 ```
@@ -182,6 +182,6 @@ class UndertextError extends Error {
 | `SEVERITY_ORDER` | `['info', 'warn', 'high']`, for comparing severities. |
 | `DEFAULT_FETCH_LIMITS` | `{ timeoutMs: 10_000, maxBytes: 5_000_000, maxRedirects: 5 }` |
 | `STYLESHEET_FETCH_LIMITS` | `{ timeoutMs: 5_000, maxBytes: 1_000_000, maxRedirects: 3 }` |
-| `MAX_LINKED_STYLESHEETS` | `8` |
+| `MAX_LINKED_STYLESHEETS` | `32` |
 
 Types: `Severity`, `InputFormat`, `Profile`, `TechniqueId`, `Hiding`, `SourceLocation`, `Channel`, `Segment`, `Finding`, `ScanSummary`, `ScanResult`, `FetchLimits`, `FetchedResource`, `Fetcher`, `ScanOptions`, `CleanOptions`, `ErrorCode`.

@@ -40,6 +40,13 @@ npm ci
 
 All of them must pass before a pull request is merged; CI runs the same commands.
 
+To try a change from the command line, rebuild and run the bundled CLI:
+
+```
+npm run bundle
+node dist/cli.js demo
+```
+
 ## The committed `dist/`
 
 `dist/` is committed so that `npx github:dtoyoda10/undertext` works with no build step on the user's machine. That is also why the package has no `dependencies`, no `prepare` or `postinstall` script, and a bundling script called `bundle` instead of `build`: npm installs the development dependencies of a git dependency whenever its manifest has a script with one of those names. Everything the tool needs at run time is bundled.

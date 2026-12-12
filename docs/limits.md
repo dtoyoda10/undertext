@@ -16,14 +16,15 @@ A clean result does not prove a page is safe to hand to an agent. Visible text c
 
 - `var()` values are not resolved; a declaration that uses one never counts as hiding.
 - `@import` is not followed.
-- Media queries are not evaluated. Rules inside `@media` are applied as if the query matched, except queries that mention `print` or `prefers-reduced-motion`, which are skipped. A rule that hides or shows text only at some screen widths is therefore applied at all of them, and the usual cascade decides between it and the rules around it.
+- Media queries are evaluated against one fixed viewport: a desktop screen 1280px wide. A `max-width` below it, a `min-width` above it, the equivalent range syntax, `print` and `prefers-reduced-motion` are skipped. Features undertext cannot decide, such as `prefers-color-scheme`, `min-height` or a `calc()` length, apply as if they matched. Text a page hides only on narrow screens is therefore reported as visible.
+- Native CSS nesting is resolved for the common forms. A selector undertext cannot evaluate (an `&` anywhere but the start of a compound, more than 32 compounds, more than two combinators inside `:not()`, `:is()` or `:has()`, or a pseudo-class it does not know) is skipped, and a note says how many rules were: text hidden only by those counts as visible. Selector matching stops after 10 seconds, also with a note.
 - States such as `:hover`, `:focus`, `:checked` and `:target`, and pseudo-elements, are ignored.
 - There is no layout. An element pushed out of view by a transform, a negative margin, another element stacked on top of it, or a scroll container is treated as visible.
 - There is no shadow DOM.
 - The colour check uses declared colours only. A text colour inherited from an ancestor is not compared with the background, and gradients and background images are not considered.
 - Only the properties in [techniques.md](techniques.md) are tracked.
 
-**Stylesheets it was not allowed or able to fetch.** For file and stdin input, and with `--no-fetch-css`, linked stylesheets are not read; the output says how many were skipped. At most 8 are fetched per page, each within 5 seconds and 1 MB. Text hidden by a rule in a skipped stylesheet is treated as visible, unless it uses one of the [utility classes](techniques.md#utility-classes) undertext knows by name.
+**Stylesheets it was not allowed or able to fetch.** For file and stdin input, and with `--no-fetch-css`, linked stylesheets are not read; the output says how many were skipped. At most 32 are fetched per page, each within 5 seconds and 1 MB. Text hidden by a rule in a skipped stylesheet is treated as visible, unless it uses one of the [utility classes](techniques.md#utility-classes) undertext knows by name.
 
 **Pixels.** Text inside images, canvas, video or custom fonts is out of reach.
 
@@ -52,7 +53,11 @@ A clean result does not prove a page is safe to hand to an agent. Visible text c
 - One target per run. Directories are not supported.
 - No configuration file.
 - Agent profiles are undertext's definitions, not a model of any particular agent. See [profiles.md](profiles.md).
-- Input files are limited to 20 MB and fetched pages to 5 MB.
+- Input files and stdin are limited to 20 MB and fetched pages to 5 MB.
+- Input is decoded as UTF-8, or as UTF-16 when a byte order mark, the HTTP `charset` or the byte pattern says so. `<meta charset>` is not consulted.
+- `undertext clean` prints text only: link targets are dropped.
+- Very large or adversarial Markdown can take a long time to parse; there is no time limit on the Markdown parser.
+- Elements that start at `opacity: 0` and are revealed by a script (entrance animations) are reported as hidden, because no script runs.
 
 ## How the limits are kept honest
 

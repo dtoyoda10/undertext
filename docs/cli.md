@@ -16,11 +16,11 @@ A target is exactly one of:
 
 | Target | Example | Notes |
 |---|---|---|
-| URL | `undertext https://example.com/page` | `http` and `https` only. |
+| URL | `undertext https://example.com/` | `http` and `https` only. |
 | File | `undertext page.html` | HTML, Markdown or plain text, read as UTF-8. Files over 20 MB are rejected. |
 | Standard input | `curl -s … \| undertext -` | Pass `-` as the target. |
 
-A directory is a usage error in this version; pass one file. Running `undertext` with no arguments prints usage to stderr and exits with 2.
+A directory is rejected as unreadable input (exit code 3) with a hint to pass one file; directories are not supported in this version. Running `undertext` with no arguments prints usage to stderr and exits with 2.
 
 ### Format detection
 
@@ -43,7 +43,7 @@ Computes the human view and the agent view of the target and prints a summary of
 Prints the text a person would see, with invisible Unicode removed, to stdout and nothing else. Anything it could not check, such as linked stylesheets it did not read, is reported as `note:` lines on stderr. Accepts `--format`, `--no-fetch-css` and `--no-color`.
 
 ```
-undertext clean https://example.com/docs/page > page.txt
+undertext clean https://example.com/ > page.txt
 ```
 
 Pass the URL itself when you can. Piped or file input (`curl ... | undertext clean -`) works too, but linked stylesheets are then not read, so text hidden only by an external stylesheet stays in the output.
@@ -58,13 +58,13 @@ Scans a fixture that ships with the package. It never touches the network. The d
 | `unicode` | A Markdown file with text smuggled in Unicode tag characters. |
 | `benign` | An ordinary page with a navigation menu, cookie banner, skip link and screen-reader text. It produces nothing at `warn` or above. |
 
-An unknown name is a usage error that lists the available names. `demo` accepts the same output options as a scan.
+The output starts with a note on where the fixture comes from and a `fixture:` line with its full path, so you can open the file. An unknown name is a usage error that lists the available names. `demo` accepts the same output options as a scan.
 
 ## Options
 
 | Option | Applies to | Meaning |
 |---|---|---|
-| `--profile raw\|text\|markdown` | scan, demo | Which agent profile to use. Default `text`. See [profiles.md](profiles.md). |
+| `--profile raw\|text\|markdown` | scan, demo | Which agent profile to use. Default `text` for HTML input, `raw` for Markdown and plain text. See [profiles.md](profiles.md). |
 | `--all` | scan, demo | List `info` findings too. By default only `warn` and `high` are listed. |
 | `--json` | scan, demo | Print JSON to stdout instead of the summary. |
 | `--sarif` | scan, demo | Print SARIF 2.1.0 to stdout instead of the summary. Cannot be combined with `--json`. |
@@ -95,7 +95,7 @@ Fetching is bounded and never executes anything:
 | Maximum size | 5 MB | 1 MB |
 | Maximum redirects | 5 | 3 |
 
-At most 8 linked stylesheets are fetched per page. Redirects are followed only to `http` and `https` URLs. Requests identify themselves as `undertext/<version>`. A stylesheet that cannot be fetched or exceeds a cap becomes a note in the output; the page itself failing is an error (exit code 3).
+At most 32 linked stylesheets are fetched per page. Redirects are followed only to `http` and `https` URLs. Requests identify themselves as `undertext/<version>`. A stylesheet that cannot be fetched or exceeds a cap becomes a note in the output; the page itself failing is an error (exit code 3).
 
 ## Exit codes
 
@@ -104,7 +104,7 @@ At most 8 linked stylesheets are fetched per page. Redirects are followed only t
 | 0 | Completed. Either `--fail-on` was not given or nothing reached the threshold. |
 | 1 | A finding in the selected profile met the `--fail-on` threshold. |
 | 2 | Usage error. |
-| 3 | The input could not be read or fetched. |
+| 3 | The input could not be read or fetched, or is empty, or the output could not be written. |
 | 70 | Internal error. The message includes the address for reporting it. |
 
 Errors go to stderr as two lines, the problem and a hint, with no stack trace:
@@ -135,7 +135,7 @@ You see <words> words. Your agent sees <words> (profile: <profile>).
   hidden by <evidence> (<technique>): invisible to you, read by your agent
   signals: <signal ids>
 
-<count> more hidden spans look routine (menus, labels). Show them with --all.
+<count> more hidden spans did not match the instruction lexicon. Show them with --all.
 <count> more at warn or above appear only under --profile raw.
 note: <a non-fatal problem, such as a stylesheet that could not be fetched>
 Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.
@@ -143,7 +143,7 @@ Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.
 
 - The count line reads `No hidden text addresses an AI agent.` when no finding in the profile is at `warn` or above.
 - One block is printed per listed finding. `line <line>` is omitted when the text has no position in the source (Markdown input). `decoded:` appears only when something was decoded, and `signals:` only when a signal matched.
-- The "look routine" line appears only without `--all`, and only when there are `info` findings.
+- The "did not match the instruction lexicon" line appears only without `--all`, and only when there are `info` findings.
 - The "only under --profile raw" line appears when findings at `warn` or above exist outside the selected profile.
 - When stdout is a terminal and `--html` was not given, a last line suggests `--html report.html`. With `--html`, the last line is `Wrote <file>`.
 
@@ -160,6 +160,10 @@ One self-contained file:
 The report contains no scripts, images, external stylesheets or links to other pages, and declares a Content Security Policy of `default-src 'none'; style-src 'unsafe-inline'`. Everything taken from the page is escaped and shown as text; the source URL is printed, not linked. It follows your system's light or dark setting.
 
 With `--json` or `--sarif`, the `Wrote <file>` line goes to stderr so that stdout stays parseable.
+
+The report for `undertext demo --html report.html`:
+
+![Two-pane undertext report for the gitlab demo: what a person sees on the left, what an agent reads on the right, with the hidden block highlighted and labelled F6, HIGH, class gl-hidden](report.png)
 
 ### JSON (`--json`)
 
@@ -210,5 +214,5 @@ undertext page.html --profile raw --all
 Feed an agent only what a person would read:
 
 ```
-undertext clean https://example.com/docs/page
+undertext clean https://example.com/
 ```
