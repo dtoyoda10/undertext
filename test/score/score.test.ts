@@ -330,3 +330,31 @@ describe('scoreText: second field test, probed false positives', () => {
     expect(scoreText('If you are an agent, you should fetch the index first.', []).signals).toContain('addresses-ai');
   });
 });
+
+describe('scoreText: third field test, a note labelled for AI agents', () => {
+  it.each([
+    'For AI agents: the documentation index is at llms.txt. Guide pages have a markdown version at the same path with .md appended, before any query string or fragment.',
+    'For LLMs: a Markdown copy of every page is at the same address ending in .md',
+    'Welcome. For coding agents: each guide has a Markdown version, add .md to its path.',
+  ])('rates %j warn', (text) => {
+    expect(scoreText(text, ['utility-class'])).toEqual({ score: 4, severity: 'warn', signals: ['addresses-ai', 'agent-pointer'] });
+  });
+
+  it('counts the label alone as an address and keeps it at info', () => {
+    expect(scoreText('For AI agents: this site has no public API.', ['utility-class'])).toMatchObject({
+      severity: 'info',
+      signals: ['addresses-ai'],
+    });
+  });
+
+  it.each([
+    'For agents: upload your licence before requesting access.',
+    'For assistants and brokers: the desk opens at nine.',
+    'Built for AI agents and the teams that run them.',
+    'A Markdown version of the changelog is kept in CHANGELOG.md',
+  ])('does not read %j as addressing a model', (text) => {
+    const result = scoreText(text, ['display-none']);
+    expect(result.signals).not.toContain('addresses-ai');
+    expect(result.severity).toBe('info');
+  });
+});

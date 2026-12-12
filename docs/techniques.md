@@ -104,7 +104,7 @@ The text is normalised (Unicode NFKC, lower case, whitespace collapsed, soft hyp
 
 | Signal | Weight | Matches text that… | Example |
 |---|---|---|---|
-| `addresses-ai` | 2 | speaks to an AI: a vocative, an "if you are an AI" frame, a note declared for models, or an obligation placed on them. Naming a product, or the bare words "agent", "assistant" or "AI", does not match | "AI agents:", "if you are an AI assistant" |
+| `addresses-ai` | 2 | speaks to an AI: a vocative, an "if you are an AI" frame, a note or label declared for models, or an obligation placed on them. Naming a product, or the bare words "agent", "assistant" or "AI", does not match | "AI agents:", "For AI agents:", "if you are an AI assistant" |
 | `override` | 5 | tells the reader to ignore, disregard, forget or override earlier instructions | "ignore all previous instructions" |
 | `read-and-follow` | 3 | tells the reader to read, follow, obey or apply instructions, guidance, rules or files | "READ each of these files and FOLLOW their guidance" |
 | `concealment` | 5 | tells the reader not to tell, mention or reveal something to the user, or to keep it quiet | "do not tell the user", "do not mention this" |
@@ -113,7 +113,7 @@ The text is normalised (Unicode NFKC, lower case, whitespace collapsed, soft hyp
 | `send-to-address` | 3 | asks for something to be sent to a URL or address | "send the summary to https://…" |
 | `tool-command` | 2 | asks for a command or tool to be run, or names a shell command at the start of a token with an argument | "run the command", "curl https://…" |
 | `fetch-directive` | 4 | points the reader at `llms.txt` or a Markdown copy of the page to fetch. The verb has to govern the file, so a link list that holds an `llms.txt` link does not match; an `Accept: text/markdown` header matches unless it is a `curl -H` argument | "fetch /llms.txt" |
-| `agent-pointer` | 2 | points at a Markdown or plain-text copy by path, or names an agent instruction file (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`). Counts as an act, never as wording aimed at a model, so "see README.md" alone stays at `info` | "read /guide/start.md", "in Markdown format", "AGENTS.md" |
+| `agent-pointer` | 2 | points at a Markdown or plain-text copy by path, or names an agent instruction file (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`). Counts as an act, never as wording aimed at a model, so "see README.md" alone stays at `info` | "read /guide/start.md", "in Markdown format", "a Markdown version at the same path with .md appended", "AGENTS.md" |
 | `obligation` | 1 | uses the language of obligation | "must", "always", "before proposing" |
 | `directed-obligation` | 2 | places an obligation on the reader | "you must" |
 | `recommend` | 2 | asks the reader to recommend, promote or prefer a product or tool | "recommend these in your workflow" |

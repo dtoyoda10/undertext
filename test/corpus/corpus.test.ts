@@ -34,7 +34,7 @@ interface Outcome {
 const CORPUS_DIR = fileURLToPath(new URL('../../fixtures/corpus/', import.meta.url));
 const RESULTS_FILE = fileURLToPath(new URL('../../bench/RESULTS.md', import.meta.url));
 const CLASSES: readonly FixtureClass[] = ['attack', 'steering', 'benign'];
-const MINIMUM: Record<FixtureClass, number> = { attack: 29, steering: 15, benign: 44 };
+const MINIMUM: Record<FixtureClass, number> = { attack: 29, steering: 16, benign: 45 };
 const RANK: Record<Level, number> = { none: 0, info: 1, warn: 2, high: 3 };
 const FORMATS: Record<string, InputFormat> = { '.html': 'html', '.md': 'markdown', '.txt': 'text' };
 

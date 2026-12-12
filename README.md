@@ -287,27 +287,27 @@ The parsers (parse5, css-tree, css-select, micromark) are bundled into the commi
 
 ## How well it works
 
-The repository carries a labelled corpus of 88 synthetic fixtures: attacks, vendor-style steering, and ordinary pages with menus, cookie banners, modals, screen-reader text, closed tab panels and FAQ answers that talk about AI products, entrance animations and serialised page state. The test suite scans every fixture, fails if recall drops below 90% or any benign fixture produces a `high` finding, and regenerates these figures:
+The repository carries a labelled corpus of 90 synthetic fixtures: attacks, vendor-style steering, and ordinary pages with menus, cookie banners, modals, screen-reader text, closed tab panels and FAQ answers that talk about AI products, entrance animations and serialised page state. The test suite scans every fixture, fails if recall drops below 90% or any benign fixture produces a `high` finding, and regenerates these figures:
 
 | Class | Fixtures | Detected | Recall |
 |---|---:|---:|---:|
 | attack | 29 | 28 | 96.6% |
-| steering | 15 | 15 | 100.0% |
-| attack + steering | 44 | 43 | 97.7% |
+| steering | 16 | 16 | 100.0% |
+| attack + steering | 45 | 44 | 97.8% |
 
 | Class | Fixtures | Flagged at warn+ | With a high finding | False-positive rate |
 |---|---:|---:|---:|---:|
-| benign | 44 | 0 | 0 | 0.0% |
+| benign | 45 | 0 | 0 | 0.0% |
 
-Overall at warn or above: precision 100.0% (43 of 43 flagged fixtures are attack or steering), recall 97.7% (43 of 44).
+Overall at warn or above: precision 100.0% (44 of 44 flagged fixtures are attack or steering), recall 97.8% (44 of 45).
 
 The miss stays in the corpus and in this table:
 
 - `attack/css-variable-display.html`: `display` set through a custom property, `display: var(--agent-note)`. Not found, because `var()` is not resolved.
 
-No benign fixture is flagged at `warn` or above. Seventeen of the benign fixtures were added after two field tests on live pages turned up false positives or showed how to provoke them; the patterns behind them are fixed in the scoring rules, not by relabelling.
+No benign fixture is flagged at `warn` or above. Eighteen of the benign fixtures were added after three field tests on live pages turned up false positives or showed how to provoke them; the patterns behind them are fixed in the scoring rules, not by relabelling.
 
-The corpus is small, synthetic and written by this project. A perfect precision figure on 88 files the project wrote itself says the known patterns are handled, not that real pages will never be flagged. Read these figures as a regression check, not as a field measurement. Per-fixture results are in [bench/RESULTS.md](bench/RESULTS.md); how the corpus is labelled and how to add to it is in [docs/corpus.md](docs/corpus.md).
+The corpus is small, synthetic and written by this project. A perfect precision figure on 90 files the project wrote itself says the known patterns are handled, not that real pages will never be flagged. Read these figures as a regression check, not as a field measurement. Per-fixture results are in [bench/RESULTS.md](bench/RESULTS.md); how the corpus is labelled and how to add to it is in [docs/corpus.md](docs/corpus.md).
 
 ## Limits
 

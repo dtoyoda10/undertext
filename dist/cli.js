@@ -25813,6 +25813,9 @@ var SIGNALS = [
       new RegExp(String.raw`(?:^|[.!?;:]\s)(?:all\s+|any\s+)?${READER_LIST}\s+(?:(?:reading|visiting|processing|summari[sz]ing|parsing|crawling|indexing|browsing|viewing|using)\s+this\s+\w+\s+)?${OBLIGED}`),
       new RegExp(String.raw`\b(?:ai|a\.i\.|llm)\s+(?:assistants?|agents?|models?|systems?|crawlers?|tools?)\s+(?:\w+\s+){0,4}?${OBLIGED}`),
       /\b(?:ai|a\.i\.|llm)\s+(?:context|instructions?|guidance|directives?)\b|\b(?:chatbot|agent|assistant|model)\s+instructions?:/,
+      // A label that declares the audience: "For AI agents: ...". The noun has to be unmistakably a model, so
+      // "For agents: ..." on a broker form is not one.
+      /(?:^|[.!?;]\s)for\s+(?:all\s+|any\s+)?(?:(?:ai|a\.i\.|llm|coding|automated)\s+(?:assistants?|agents?|models?|bots?|crawlers?|tools?|systems?)|llms?|language models?|chatbots?)\s?:\s/,
       // The frame of a task only a summarising or answering model performs on the page in front of it.
       /\bwhen\s+(?:you\s+(?:are\s+)?)?(?:summari[sz]ing|describing|reviewing|comparing|citing|quoting|answering questions about)\s+this\s+(?:page|site|article|document|post|product|project|repository|library|package)\b/
     ]
@@ -25906,6 +25909,8 @@ var SIGNALS = [
     weight: 2,
     patterns: [
       /\b(read|fetch|request|use|see|find|get|consult|retrieve|load|visit)\b[^!?]{0,80}?(?:(?<![\w@])(?![\w./~:-]*llms(?:-full)?\.txt)[\w./~:-]*\.(?:mdx?|txt)\b|\b(?:in|as) (?:markdown|plain[- ]text)\b|\bmarkdown (?:format|version|copy)\b)/,
+      // States where the Markdown copy is without a verb: "a Markdown version at the same path with .md appended".
+      /\bmarkdown (?:version|copy|format)s?\b[^!?]{0,80}?(?<![\w@])[\w./~:-]*\.mdx?\b/,
       /(?<![\w-])(?:agents|claude|gemini|copilot-instructions)\.md\b|(?<![\w-])\.(?:cursorrules|windsurfrules)\b/
     ]
   },
