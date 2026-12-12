@@ -18,7 +18,7 @@ Both functions take **content**, never a URL, and perform no network access unle
 function clean(content: string, options?: CleanOptions): Promise<string>;
 ```
 
-Returns the text a person would see, with invisible Unicode removed. Blocks are separated by newlines and the result ends with one newline. An empty string in gives an empty string out.
+Returns the text a person would see, with invisible Unicode removed. Blocks are separated by newlines and the result ends with one newline. Control characters no text format uses are removed first. Empty content is rejected with an `UndertextError` whose code is `input`.
 
 ```ts
 import { clean } from 'undertext';
@@ -27,7 +27,7 @@ const html = await (await fetch('https://example.com/')).text();
 const text = await clean(html);
 ```
 
-`CleanOptions` is `format`, `baseUrl` and `fetcher` from `ScanOptions` below.
+`CleanOptions` is `format`, `source`, `baseUrl`, `fetcher` and `timeoutMs` from `ScanOptions` below.
 
 ## `scan(content, options?)`
 
@@ -59,6 +59,7 @@ if (result.summary.high > 0) {
 | `source` | `string` | `'<string>'` | A label stored in the result. |
 | `baseUrl` | `string` | none | Base for resolving linked stylesheets. |
 | `fetcher` | `Fetcher` | none | Used to fetch linked stylesheets. Without it nothing is fetched and skipped stylesheets are recorded in `notes`. |
+| `timeoutMs` | `number` | `20000` | Time budget for parsing the content and building the views. Past it the content is scanned as plain text and a note is added to `notes`. |
 
 ### `ScanResult`
 
@@ -159,11 +160,11 @@ const html = await (await fetch(pageUrl)).text();
 const result = await scan(html, { source: pageUrl, baseUrl: pageUrl, fetcher });
 ```
 
-This sketch buffers the whole body before checking its size and lets `fetch` follow redirects on its own, ignoring `maxRedirects`. The command line's fetcher reads the body as a stream and stops at the cap, and follows redirects itself so it can refuse a hop to anything other than `http` or `https`. Do the same if you fetch pages you do not trust.
+This sketch buffers the whole body before checking its size and lets `fetch` follow redirects on its own, ignoring `maxRedirects`. The command line's fetcher reads the body as a stream and stops at the cap, and follows redirects itself so it can refuse a hop to anything other than `http` or `https`, or to a loopback, link-local or private address. That address check is not part of the library, so do the same if you fetch pages you do not trust.
 
 ## Errors
 
-Expected failures are thrown as `UndertextError`:
+Expected failures are thrown as `UndertextError` (both classes are exported):
 
 ```ts
 class UndertextError extends Error {
@@ -171,6 +172,10 @@ class UndertextError extends Error {
   readonly hint: string | null; // one actionable sentence
 }
 ```
+
+`PrivateNetworkError` is a subclass with code `fetch`. The command line's fetcher throws it for a stylesheet on a loopback or private address; when your own fetcher throws it, `scan` and `clean` count those stylesheets in one note instead of one note each.
+
+`scan` and `clean` reject empty content with code `input`. Content that does not look like text (many undecodable or control characters) is scanned anyway and flagged in `notes`.
 
 `scan` and `clean` never throw on malformed HTML, CSS or Markdown: the parser recovers, a stylesheet that cannot be parsed contributes no rules and adds a note, and a selector that cannot be matched is skipped.
 
@@ -183,5 +188,6 @@ class UndertextError extends Error {
 | `DEFAULT_FETCH_LIMITS` | `{ timeoutMs: 10_000, maxBytes: 5_000_000, maxRedirects: 5 }` |
 | `STYLESHEET_FETCH_LIMITS` | `{ timeoutMs: 5_000, maxBytes: 1_000_000, maxRedirects: 3 }` |
 | `MAX_LINKED_STYLESHEETS` | `32` |
+| `DEFAULT_SCAN_TIMEOUT_MS` | `20_000`, the default for `timeoutMs`. |
 
 Types: `Severity`, `InputFormat`, `Profile`, `TechniqueId`, `Hiding`, `SourceLocation`, `Channel`, `Segment`, `Finding`, `ScanSummary`, `ScanResult`, `FetchLimits`, `FetchedResource`, `Fetcher`, `ScanOptions`, `CleanOptions`, `ErrorCode`.

@@ -40,7 +40,7 @@ Computes the human view and the agent view of the target and prints a summary of
 
 ### `undertext clean <target>`
 
-Prints the text a person would see, with invisible Unicode removed, to stdout and nothing else. Anything it could not check, such as linked stylesheets it did not read, is reported as `note:` lines on stderr. Accepts `--format`, `--no-fetch-css` and `--no-color`.
+Prints the text a person would see, with invisible Unicode removed, to stdout and nothing else. Anything it could not check, such as linked stylesheets it did not read, is reported as `note:` lines on stderr. Accepts `--format`, `--no-fetch-css`, `--allow-private-network`, `--timeout` and `--no-color`.
 
 ```
 undertext clean https://example.com/ > page.txt
@@ -72,6 +72,8 @@ The output starts with a note on where the fixture comes from and a `fixture:` l
 | `--fail-on warn\|high` | scan, demo | Exit with 1 when a finding in the selected profile is at or above this level. |
 | `--format html\|markdown\|text` | scan, clean | Override format detection. |
 | `--no-fetch-css` | scan, clean | Never fetch linked stylesheets. |
+| `--allow-private-network` | scan, clean | Let a page's stylesheets and redirects reach loopback, link-local and private addresses. Refused by default. |
+| `--timeout <seconds>` | scan, clean | Time budget for parsing the input and building the two views. Default 20. A number above 0 and at most 3600; fractions such as `0.5` are accepted. |
 | `--list` | demo | List the bundled demos instead of scanning one. |
 | `--no-color` | all | Disable ANSI colour. |
 
@@ -94,6 +96,10 @@ Fetching is bounded and never executes anything:
 | Timeout, including redirects | 10 s | 5 s |
 | Maximum size | 5 MB | 1 MB |
 | Maximum redirects | 5 | 3 |
+
+Before each stylesheet request and each redirect hop, the host is resolved and the request is refused if any of its addresses is loopback, link-local, private (RFC 1918, carrier-grade NAT, IPv6 unique-local), unspecified or reserved. IPv6 forms that carry an IPv4 address are judged by that address. Refused stylesheets are counted in one note, and text hidden only by them counts as visible. A target you name yourself may be local (`http://localhost:8080/`) and stays reachable on that hostname; a redirect from it to another private host is refused. `--allow-private-network` turns the check off. The check does not pin the connection to the address it checked.
+
+Parsing is bounded as well: when the structure of the input cannot be analysed within `--timeout` seconds, undertext scans it as plain text instead, prints a note and exits as usual.
 
 At most 32 linked stylesheets are fetched per page. Redirects are followed only to `http` and `https` URLs. Requests identify themselves as `undertext/<version>`. A stylesheet that cannot be fetched or exceeds a cap becomes a note in the output; the page itself failing is an error (exit code 3).
 

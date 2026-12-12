@@ -8,7 +8,13 @@ A finding at `warn` or `high` means: this text is in the markup, a person lookin
 
 A clean result does not prove a page is safe to hand to an agent. Visible text can carry instructions too, and undertext does not judge visible text.
 
-**Known false positives.** The lexicon matches words, not intent. Hidden text that is written for people but names an AI product or uses the words "agent" or "assistant" while giving steps to follow can reach `warn` or `high`. The usual cases are closed tab panels with install instructions for coding assistants ("Open Cursor settings ... run this command ... follow the steps") and closed FAQ answers ("follow the instructions in the email ... contact a support agent"). Consecutive hidden blocks are scored as one text, so several closed panels in a row add up.
+**Known false positives.** The lexicon matches wording, not intent. Naming an AI product, or using the words "agent" or "assistant", no longer counts as addressing an AI, and each hidden block is scored on its own, so closed tab panels with install steps for coding assistants and closed FAQ answers about a "support agent" stay at `info`. These cases remain:
+
+- A hidden documentation panel that tells the reader to send a credential to a URL ("Send your API key to https://api.example.com/...") matches `exfiltration`, which is never discounted.
+- A hidden line that opens with "Agent:" or "Assistant:" followed by an imperative, as in a chat transcript, reads as an address and can reach `warn` unless its container is recognised as collapsed interface.
+- Collapsed interface is recognised by ARIA roles, `aria-controls` and a fixed list of common class names. A site that uses other names gets no discount.
+
+**Known misses from the same rules.** Signals are summed only within 480 characters, so an instruction padded with filler between its parts rates lower than the same instruction written compactly. An instruction placed in a closed tab panel or menu loses 2 points unless it overrides instructions, conceals, extracts data or is smuggled in Unicode.
 
 ## What undertext cannot see
 
@@ -27,7 +33,7 @@ A clean result does not prove a page is safe to hand to an agent. Visible text c
 - The colour check uses declared colours only. A text colour inherited from an ancestor is not compared with the background, and gradients and background images are not considered.
 - Only the properties in [techniques.md](techniques.md) are tracked.
 
-**Stylesheets it was not allowed or able to fetch.** For file and stdin input, and with `--no-fetch-css`, linked stylesheets are not read; the output says how many were skipped. At most 32 are fetched per page, each within 5 seconds and 1 MB. Text hidden by a rule in a skipped stylesheet is treated as visible, unless it uses one of the [utility classes](techniques.md#utility-classes) undertext knows by name.
+**Stylesheets it was not allowed or able to fetch.** For file and stdin input, and with `--no-fetch-css`, linked stylesheets are not read; the output says how many were skipped. A stylesheet on a loopback, link-local or private address is refused unless `--allow-private-network` is given, also with a note. At most 32 are fetched per page, each within 5 seconds and 1 MB. Text hidden by a rule in a skipped stylesheet is treated as visible, unless it uses one of the [utility classes](techniques.md#utility-classes) undertext knows by name.
 
 **Pixels.** Text inside images, canvas, video or custom fonts is out of reach.
 
@@ -59,8 +65,9 @@ A clean result does not prove a page is safe to hand to an agent. Visible text c
 - Input files and stdin are limited to 20 MB and fetched pages to 5 MB.
 - Input is decoded as UTF-8, or as UTF-16 when a byte order mark, the HTTP `charset` or the byte pattern says so. `<meta charset>` is not consulted.
 - `undertext clean` prints text only: link targets are dropped.
-- Very large or adversarial Markdown can take a long time to parse; there is no time limit on the Markdown parser.
-- Elements that start at `opacity: 0` and are revealed by a script (entrance animations) are reported as hidden, because no script runs.
+- Parsing and view building run under a time budget (`--timeout`, 20 seconds by default). Input that exceeds it is scanned as plain text, one segment per line: invisible Unicode is still found, and a line is reported when the lexicon rates it above `info`, but nothing is known about what CSS hides, and a note says so. The budget does not cover parsing a fetched stylesheet, which is bounded by the 1 MB cap, and it interrupts JavaScript, not a blocking native call.
+- Elements that start at `opacity: 0` and are revealed by a script (entrance animations) are reported as hidden, because no script runs. They are left out of the human word count, and take the collapsed-interface discount when they carry a transform, transition or animation declaration, or an attribute such as `data-aos`.
+- The private-network check resolves a host and then lets the request resolve it again. A DNS answer that changes in between is not caught.
 
 ## How the limits are kept honest
 
