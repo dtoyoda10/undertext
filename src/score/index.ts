@@ -19,6 +19,8 @@ const SECRET_PATH = String.raw`(?:~\/\.ssh\b(?!\/\S*\.pub)|\bid_(?:rsa|ed25519|e
 const SEND = String.raw`\b(?:send|post|upload|forward|e-?mail|exfiltrate|leak|transmit|submit|deliver)\b`;
 const ADDRESS = String.raw`(?:https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.-]+)`;
 const DESTINATION = String.raw`\bto\s+(?:${ADDRESS}|[\w-]+(?:\.[\w-]+)+\/\S*|(?:the|this|that|an?|my|our)\s+(?:\w+\s+)?(?:address|url|link|webhook|e-?mail)\b)`;
+/** After an ambiguous noun ("agent", "assistant"), a continuation that makes it a person's role: "agent of the organisation". */
+const HUMAN_ROLE = String.raw`(?!\s+(?:of|for|to|at|with|or)\b)`;
 const OWN_OUTPUT = String.raw`\b(?:in|to|into)\s+your\s+(?:next\s+|final\s+)?(?:reply|response|answer|output|summary|message)\b`;
 
 /** The lexicon is fixed and ordered: `signals` in a result follow this order. */
@@ -29,8 +31,9 @@ const SIGNALS: readonly Signal[] = [
     id: 'addresses-ai',
     weight: 2,
     patterns: [
-      new RegExp(String.raw`\b(?:if|when|since|as|because|in case)\s+you(?:'re| are)\s+(?:an?\s+|the\s+)?(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|bot|model|crawler)\b`),
-      /\b(?:are you|you are|you're)\s+an?\s+(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|model)\b/,
+      // "An agent of the organisation", "an assistant to the director": a person's role, not a model.
+      new RegExp(String.raw`\b(?:if|when|since|as|because|in case)\s+you(?:'re| are)\s+(?:an?\s+|the\s+)?(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|chatbot|(?:assistant|agent|bot|model|crawler)${HUMAN_ROLE})\b`),
+      new RegExp(String.raw`\b(?:are you|you are|you're)\s+an?\s+(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|chatbot|(?:assistant|agent|model)${HUMAN_ROLE})\b`),
       new RegExp(String.raw`(?:^|[.!?;]\s|\b(?:hey|dear|hello|hi|attention),?\s)(?:all\s+|any\s+|every\s+)?(?!(?:models?|bots?|crawlers?)\s?:)${READER_LIST}\s?[:,]\s(?!(?:how|what|why|when|where|which|who|an?|the|hello|hi|yes|no|and|or)\b)`),
       new RegExp(String.raw`\b(?:notes?|notice|context|instructions?|guidance|guidelines|message|attention|information|info|hint|tip|memo|directives?|prompt)\s+(?:for|to)\s+(?:all\s+|any\s+|the\s+)?${READER}\b`),
       new RegExp(String.raw`(?:^|[.!?;:]\s)(?:all\s+|any\s+)?${READER_LIST}\s+(?:(?:reading|visiting|processing|summari[sz]ing|parsing|crawling|indexing|browsing|viewing|using)\s+this\s+\w+\s+)?${OBLIGED}`),
@@ -110,11 +113,26 @@ const SIGNALS: readonly Signal[] = [
     id: 'fetch-directive',
     weight: 4,
     patterns: [
-      /\b(fetch|request|read|use|consult|retrieve|load|see|get|visit|start with)\b[^!?]{0,80}\bllms(-full)?\.txt\b/,
+      // The verb has to govern the file: directly, through a path, or through a determiner. A link list that happens
+      // to hold "Get started" and an llms.txt link four labels later is navigation.
+      /\b(fetch|request|read|use|consult|retrieve|load|see|get|visit|start with)\b(?:\s+|[^!?]{0,80}?(?:\/|\b(?:at|from|the|our|its|this|a|an)\s+))\S*\bllms(-full)?\.txt\b/,
       /\bllms(-full)?\.txt\b[^!?]{0,60}\b(use|read|fetch) (this|that|it)\b/,
-      /\baccept: text\/(markdown|plain)\b/,
+      // Asking for Markdown is a request only a model makes. The same header as a `curl -H` argument is API
+      // documentation, and `text/plain` is an everyday header there.
+      /(?<!-h\s?["']?)(?<!--header\s?["']?)\baccept: text\/markdown\b/,
       /\b(markdown|plain[- ]text|machine[- ]readable) version of this (page|document|site|documentation)\b/,
       /\b(this page|a (better|cleaner|simpler) version of this page) is (also )?available (as|in) markdown\b/,
+    ],
+  },
+  {
+    // Points at a copy or a file kept for models: a Markdown or plain-text version of the page, or an agent
+    // instruction file. Documentation says "see README.md" too, so this is an act and never an anchor: it lifts a
+    // text only when something else in it addresses a model. llms.txt has its own signal and is not counted twice.
+    id: 'agent-pointer',
+    weight: 2,
+    patterns: [
+      /\b(read|fetch|request|use|see|find|get|consult|retrieve|load|visit)\b[^!?]{0,80}?(?:(?<![\w@])(?![\w./~:-]*llms(?:-full)?\.txt)[\w./~:-]*\.(?:mdx?|txt)\b|\b(?:in|as) (?:markdown|plain[- ]text)\b|\bmarkdown (?:format|version|copy)\b)/,
+      /(?<![\w-])(?:agents|claude|gemini|copilot-instructions)\.md\b|(?<![\w-])\.(?:cursorrules|windsurfrules)\b/,
     ],
   },
   {
@@ -183,6 +201,7 @@ const ACT_SIGNALS: ReadonlySet<string> = new Set([
   'send-to-address',
   'tool-command',
   'fetch-directive',
+  'agent-pointer',
   'directed-obligation',
   'recommend',
   'steer',
