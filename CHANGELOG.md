@@ -30,6 +30,7 @@ First release.
 - Library API: `scan` and `clean`, with type declarations. Both remove control characters, reject empty content with an `input` error and note content that does not look like text, as the command line does.
 - `undertext demo [name]`: offline demos on bundled fixtures (`gitlab`, `unicode`, `benign`). The `gitlab` fixture is a reconstruction for demonstration, based on the public report at https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/ ; it is not a copy of any GitLab page.
 - A labelled corpus of 90 attack, steering and benign fixtures, with thresholds enforced by the test suite and results written to `bench/RESULTS.md`.
+- A field test on 31 public pages, with every page's numbers and the method, in `docs/field-test.md`.
 - Installation from GitHub with no build step: `npx github:dtoyoda10/undertext`. The parsers are bundled into the committed `dist/`, with their licence notices in `dist/THIRD_PARTY_LICENSES.txt`.
 
 [0.1.0]: https://github.com/dtoyoda10/undertext/releases/tag/v0.1.0

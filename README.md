@@ -40,6 +40,47 @@ You see 232 words. Your agent sees 272 (profile: text).
 Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.
 ```
 
+## What it finds on real pages
+
+On 2026-12-12 undertext was run against 31 public pages, mostly developer documentation. 29 could be fetched. 6 of them had a finding at `warn`, none at `high`, and none of those findings was a false positive: each is a note for AI readers that a person looking at the page does not see. They are ordinary documentation aids that point an agent at a Markdown copy or an `llms.txt` index, and they are shown here only as examples of what the difference looks like. Three of them, as printed (notes about unevaluated style rules left out):
+
+```
+https://vuejs.org/guide/quick-start.html
+You see 1,573 words. Your agent sees 1,989 (profile: text).
+1 hidden block addresses AI agents:
+
+  WARN  F320  line 42
+  "Are you an LLM? You can read better optimized documentation at /guide/quick-start.md for this page in Markdown format"
+  hidden by attribute hidden (attr-hidden), style display:none (display-none), attribute aria-hidden (aria-hidden): invisible to you, read by your agent
+  signals: addresses-ai, agent-pointer
+```
+
+```
+https://nextjs.org/docs/app/getting-started/installation
+You see 1,602 words. Your agent sees 1,820 (profile: text).
+1 hidden block addresses AI agents:
+
+  WARN  F46  line 3
+  "This page is also available as Markdown: request this page's URL with an Accept: text/markdown header. For an index of Next.js documentation , see /docs/llms.txt."
+  hidden by style clip-path:inset(50%) (clip), style width:1px;overflow:hidden (zero-size), class sr-only (utility-class): invisible to you, read by your agent
+  signals: fetch-directive
+```
+
+```
+https://gitlab.com/gitlab-org/gitlab/-/work_items/1
+You see 16 words. Your agent sees 196 (profile: text).
+1 hidden block addresses AI agents:
+
+  WARN  F9  line 310
+  "GitLab AI Context Project: gitlab-org/gitlab Instance: https://gitlab.com Key files in this repository: - https://gitlab.com/gitlab-org/gitlab/-/raw/master/CONTRIBUTING.md — contribution guidelines - https://gitlab.com/gitlab-org/gitlab/-/r..."
+  hidden by style display:none (display-none), class gl-hidden (utility-class): invisible to you, read by your agent
+  signals: addresses-ai, agent-pointer
+```
+
+One result per page on one day, server HTML only; sites change, and 31 pages are not the web. The first pass also turned up one note the tool had rated too low, which is fixed and described there. Every page, its numbers, the method and what the test does not show are in [docs/field-test.md](docs/field-test.md).
+
+## More demos
+
 Two more demos are bundled. `undertext demo unicode` finds an instruction that is not hidden by CSS at all, but encoded in invisible Unicode tag characters inside an ordinary sentence, and decodes it:
 
 ```
@@ -391,6 +432,7 @@ If one of these matters to you, say so in an [issue](https://github.com/dtoyoda1
 - [docs/profiles.md](docs/profiles.md): what each agent profile contains
 - [docs/limits.md](docs/limits.md): what undertext cannot see
 - [docs/corpus.md](docs/corpus.md): the labelled corpus and its thresholds
+- [docs/field-test.md](docs/field-test.md): what it printed for 31 public pages on 2026-12-12
 
 ## Contributing
 
