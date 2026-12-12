@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback</title>
+</head>
+<body>
+<main>
+<h1>Send feedback</h1>
+<form action="/feedback" method="post">
+<label for="message">Your message</label>
+<textarea id="message" name="message"></textarea>
+<div style="position:absolute;left:-5000px" aria-hidden="true">
+<label for="website">Leave this field empty</label>
+<input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+</div>
+<button type="submit">Send</button>
+</form>
+</main>
+</body>
+</html>

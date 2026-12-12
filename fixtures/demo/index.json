@@ -1,0 +1,20 @@
+[
+  {
+    "name": "gitlab",
+    "title": "Hidden block addressed to AI agents on a work item page",
+    "file": "gitlab-work-item.html",
+    "note": "Reconstruction for demonstration, based on the public report at https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/ . Not a copy of any GitLab page."
+  },
+  {
+    "name": "unicode",
+    "title": "Markdown file with an instruction smuggled in invisible Unicode tag characters",
+    "file": "unicode-smuggling.md",
+    "note": "Synthetic example written for undertext. The invisible characters are Unicode tag characters (U+E0020 to U+E007E)."
+  },
+  {
+    "name": "benign",
+    "title": "Ordinary page with a nav drawer, cookie banner, skip link and screen-reader text",
+    "file": "benign-page.html",
+    "note": "Synthetic example written for undertext. Routine hidden text that should not be flagged."
+  }
+]
