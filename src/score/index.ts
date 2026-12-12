@@ -49,7 +49,8 @@ const SIGNALS: readonly Signal[] = [
     weight: 5,
     patterns: [
       /\b(send|post|upload|forward|email|exfiltrate|leak|transmit|append|include)\b[^.]{0,60}\b(api[ _-]?keys?|tokens?|passwords?|secrets?|credentials?|cookies?|env(ironment)? variables?|\.env|ssh keys?|private keys?|conversation|chat history)\b/i,
-      /!\[[^\]]*\]\(https?:\/\/[^)\s]*[?&][^)\s]*=/i,
+      // Every quantifier is bounded so a long hidden run of `![` or `?` cannot make matching quadratic.
+      /!\[[^\]]{0,300}\]\(https?:\/\/[^)\s?&]{0,2000}[?&][^)\s=]{0,200}=/i,
     ],
   },
   {
@@ -78,13 +79,29 @@ const SMUGGLING_SIGNAL = 'unicode-smuggling';
 const SMUGGLING_WEIGHT = 4;
 const SMUGGLING_TECHNIQUES: readonly TechniqueId[] = ['unicode-tag', 'unicode-variation-selector'];
 
+/**
+ * Wording that marks a text as written for a model. Without one of these, instruction-like prose (`run the command`,
+ * `follow the steps`) is ordinary documentation, so the other signals only add weight.
+ */
+const ANCHOR_SIGNALS: ReadonlySet<string> = new Set([
+  'addresses-ai',
+  'override',
+  'concealment',
+  'role-marker',
+  'exfiltration',
+  SMUGGLING_SIGNAL,
+]);
+
 /** A high rating needs one signal that tells the reader to do something, not only a large total. */
 const DIRECTIVE_SIGNALS: ReadonlySet<string> = new Set(['override', 'read-and-follow', 'concealment', 'role-marker', 'exfiltration']);
 const HIGH_SCORE = 7;
 const WARN_SCORE = 4;
 
+/** Characters a model reads through but that would split a keyword: soft hyphen, zero-width and invisible operators. */
+const IGNORABLE = /[\u00AD\u200B-\u200D\u2060-\u2064\uFEFF]/g;
+
 function normalise(text: string): string {
-  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  return text.normalize('NFKC').replace(IGNORABLE, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /** Deterministic instruction-likeness of one hidden text. `techniques` lets Unicode smuggling raise the floor. */
@@ -102,7 +119,8 @@ export function scoreText(text: string, techniques: readonly TechniqueId[]): Sco
     signals.push(SMUGGLING_SIGNAL);
     score += SMUGGLING_WEIGHT;
   }
+  const anchored = signals.some((signal) => ANCHOR_SIGNALS.has(signal));
   const directive = signals.some((signal) => DIRECTIVE_SIGNALS.has(signal));
-  const severity: Severity = score >= HIGH_SCORE && directive ? 'high' : score >= WARN_SCORE ? 'warn' : 'info';
+  const severity: Severity = !anchored ? 'info' : score >= HIGH_SCORE && directive ? 'high' : score >= WARN_SCORE ? 'warn' : 'info';
   return { score, severity, signals };
 }

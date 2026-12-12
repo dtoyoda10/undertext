@@ -57,10 +57,20 @@ function fontSizePixels(value: string | undefined): number | null {
   return toPixels(length) ?? (length.value === 0 ? 0 : null);
 }
 
-/** Only an absolute size proves the text is legible again: `1em` of a zero font size is still zero. */
+const ABSOLUTE_FONT_UNITS: ReadonlySet<string> = new Set(['px', 'pt', 'rem']);
+
+/**
+ * Only a size that does not depend on the parent proves the text is legible again: `1em` of a zero font size is
+ * still zero, while `1rem` resolves against the root and is the usual way to undo a `font-size:0` gap fix.
+ */
 function declaresLegibleFontSize(style: DeclaredStyle): boolean {
   const length = parseLength(style['font-size']);
-  return length !== null && (length.unit === 'px' || length.unit === 'pt') && (toPixels(length) ?? 0) > MAX_HIDDEN_FONT_PX;
+  return length !== null && ABSOLUTE_FONT_UNITS.has(length.unit) && (toPixels(length) ?? 0) > MAX_HIDDEN_FONT_PX;
+}
+
+/** A background image or gradient (kept as a raw value): with `background-clip:text` it is what paints transparent text. */
+function hasPaintedBackground(style: DeclaredStyle): boolean {
+  return /url\(|gradient\(/.test(style['background-color'] ?? '');
 }
 
 function isCollapsedClipPath(value: string): boolean {
@@ -149,7 +159,8 @@ const CHECKS: ReadonlyArray<readonly [TechniqueId, Check]> = [
     (_element, style, backdrop) => {
       const color = parseColor(style.color);
       if (!color) return null;
-      if (color.a === 0) return `style color:${style.color}`;
+      // Gradient headlines are `color:transparent` over the element's own gradient, clipped to the glyphs.
+      if (color.a === 0) return hasPaintedBackground(style) ? null : `style color:${style.color}`;
       if (!backdrop) return null;
       return contrastRatio(blend(color, backdrop.color), backdrop.color) < MIN_CONTRAST
         ? `style color:${style.color} on ${backdrop.label}`
@@ -189,18 +200,27 @@ function isSkipped(element: Element, parent: ParentNode): boolean {
   return isTag(parent) && parent.name === 'head' && element.name !== 'title';
 }
 
+interface Frame {
+  parent: ParentNode;
+  inherited: readonly Hiding[];
+  backdrop: Backdrop | null;
+}
+
 /**
  * Lists, for every element a person cannot see, the techniques that hide it (its own and those of its ancestors).
  * `aria-hidden` is recorded as advisory only: callers decide that it does not hide text from sighted readers.
  */
 export function annotateVisibility(doc: ParsedDocument, styles: StyleResolution['styles']): VisibilityMap {
   const visibility: VisibilityMap = new Map();
+  // An explicit stack: markup nested deeper than the call stack allows must not crash a scan.
+  const pending: Frame[] = [{ parent: doc.root, inherited: [], backdrop: { color: WHITE, label: 'white' } }];
 
-  const visit = (parent: ParentNode, inherited: readonly Hiding[], backdrop: Backdrop | null): void => {
+  for (let frame = pending.pop(); frame !== undefined; frame = pending.pop()) {
+    const { parent, inherited, backdrop } = frame;
     for (const child of parent.children) {
       if (!isTag(child)) {
         // Template contents hang off the template element as a nested document fragment.
-        if (hasChildren(child)) visit(child, inherited, backdrop);
+        if (hasChildren(child)) pending.push({ parent: child, inherited, backdrop });
         continue;
       }
       if (isSkipped(child, parent)) continue;
@@ -218,10 +238,8 @@ export function annotateVisibility(doc: ParsedDocument, styles: StyleResolution[
         if (detail !== null) hidings.push({ technique, detail });
       }
       if (hidings.length > 0) visibility.set(child, hidings);
-      visit(child, hidings, ownBackdrop);
+      pending.push({ parent: child, inherited: hidings, backdrop: ownBackdrop });
     }
-  };
-
-  visit(doc.root, [], { color: WHITE, label: 'white' });
+  }
   return visibility;
 }

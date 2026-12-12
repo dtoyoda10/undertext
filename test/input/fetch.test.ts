@@ -35,6 +35,9 @@ function handle(request: IncomingMessage, response: ServerResponse): void {
     case '/page':
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<p>héllo</p>');
       return;
+    case '/utf16':
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-16le' }).end(Buffer.from('<p>héllo</p>', 'utf16le'));
+      return;
     case '/no-type':
       response.writeHead(200).end('plain');
       return;
@@ -147,6 +150,13 @@ describe('createFetcher: success', () => {
 
   test('drops a UTF-8 byte order mark', async () => {
     expect((await fetcher(`${origin}/bom`, LIMITS)).body).toBe('a');
+  });
+});
+
+describe('createFetcher: charset', () => {
+  test('decodes the body with the charset the Content-Type declares', async () => {
+    const resource = await createFetcher()(`${origin}/utf16`, LIMITS);
+    expect(resource.body).toBe('<p>héllo</p>');
   });
 });
 

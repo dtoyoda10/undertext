@@ -32,12 +32,37 @@ interface Context {
   /** Hidings from enclosing <template> and <noscript>, which the visibility map does not know about. */
   structural: readonly Hiding[];
   insideSvg: boolean;
+  /** Inside <pre>, where line breaks and indentation are content. */
+  preformatted: boolean;
   mode: TextMode;
   /** Set inside a re-parsed <noscript> body, whose nodes have no positions of their own in the source. */
   location: Parse5Location | null;
 }
 
 type Frame = { node: AnyNode; context: Context } | { leaveBlock: true };
+
+/** Adjacent text nodes that read as one piece of text: same block, same visibility, nothing else between them. */
+interface TextRun {
+  data: string;
+  hidden: boolean;
+  techniques: Hiding[];
+  preformatted: boolean;
+  location: Parse5Location | null | undefined;
+}
+
+function sameTechniques(a: readonly Hiding[], b: readonly Hiding[]): boolean {
+  return a.length === b.length && a.every((hiding, index) => hiding.technique === b[index]?.technique);
+}
+
+function collapse(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Keeps line breaks and indentation; drops trailing spaces and the blank lines around the block. */
+function preformattedText(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trimEnd());
+  return lines.join('\n').replace(/^\n+|\n+$/g, '');
+}
 
 function mergeHidings(...lists: readonly (readonly Hiding[])[]): Hiding[] {
   const merged: Hiding[] = [];
@@ -98,12 +123,16 @@ function toLocation(location: Parse5Location | null | undefined): SourceLocation
   return { line: location.startLine, column: location.startCol, startOffset: location.startOffset, endOffset: location.endOffset };
 }
 
-/** Every text run of the document in order, each marked hidden or visible and tagged with the profiles that contain it. */
+/**
+ * Every text run of the document in order, each marked hidden or visible and tagged with the profiles that contain it.
+ * Inline markup does not split a run: `un<b>believ</b>able` is one segment, so words and sentences stay whole.
+ */
 export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): Segment[] {
   const segments: Segment[] = [];
   let blockPending = true;
+  let run: TextRun | null = null;
 
-  const emit = (
+  const push = (
     text: string,
     channel: Channel,
     techniques: Hiding[],
@@ -111,10 +140,9 @@ export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): S
     profiles: readonly Profile[],
     location: Parse5Location | null | undefined,
   ): void => {
-    const collapsed = text.replace(/\s+/g, ' ').trim();
-    if (collapsed === '') return;
+    if (text === '') return;
     segments.push({
-      text: collapsed,
+      text,
       channel,
       hidden,
       techniques,
@@ -123,6 +151,47 @@ export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): S
       blockStart: blockPending,
     });
     blockPending = false;
+  };
+
+  const flushRun = (): void => {
+    if (run === null) return;
+    const { data, hidden, techniques, preformatted, location } = run;
+    run = null;
+    push(preformatted ? preformattedText(data) : collapse(data), 'text', techniques, hidden, ALL_PROFILES, location);
+  };
+
+  const addText = (
+    data: string,
+    hidden: boolean,
+    techniques: Hiding[],
+    preformatted: boolean,
+    location: Parse5Location | null | undefined,
+  ): void => {
+    if (run !== null && run.hidden === hidden && run.preformatted === preformatted && sameTechniques(run.techniques, techniques)) {
+      run.data += data;
+      if (run.location && location) run.location = { ...run.location, endOffset: Math.max(run.location.endOffset, location.endOffset) };
+      return;
+    }
+    flushRun();
+    run = { data, hidden, techniques, preformatted, location };
+  };
+
+  // Anything that is not body text ends the run before it, which keeps segments in document order.
+  const emit = (
+    text: string,
+    channel: Channel,
+    techniques: Hiding[],
+    hidden: boolean,
+    profiles: readonly Profile[],
+    location: Parse5Location | null | undefined,
+  ): void => {
+    flushRun();
+    push(collapse(text), channel, techniques, hidden, profiles, location);
+  };
+
+  const breakBlock = (): void => {
+    flushRun();
+    blockPending = true;
   };
 
   const emitAttributes = (element: Element, elementHidings: readonly Hiding[], fixedLocation: Parse5Location | null): void => {
@@ -146,23 +215,23 @@ export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): S
   };
 
   // An explicit stack: markup nested deeper than the call stack allows must not crash a scan.
-  const root: Context = { hidings: [], structural: [], insideSvg: false, mode: 'body', location: null };
+  const root: Context = { hidings: [], structural: [], insideSvg: false, preformatted: false, mode: 'body', location: null };
   const stack: Frame[] = [{ node: doc.root, context: root }];
   for (let frame = stack.pop(); frame !== undefined; frame = stack.pop()) {
     if ('leaveBlock' in frame) {
-      blockPending = true;
+      breakBlock();
       continue;
     }
     const { node, context } = frame;
     if (isText(node)) {
       const location = context.location ?? node.sourceCodeLocation;
       if (context.mode === 'document-title') {
-        emit(node.data, 'text', [], false, ALL_PROFILES, location);
+        addText(node.data, false, [], false, location);
       } else if (context.mode === 'svg-title') {
         emit(node.data, 'attribute', mergeHidings([SVG_TITLE], context.hidings), true, ALL_PROFILES, location);
       } else {
         const hidden = context.hidings.some((hiding) => hiding.technique !== 'aria-hidden');
-        emit(node.data, 'text', mergeHidings(context.hidings), hidden, ALL_PROFILES, location);
+        addText(node.data, hidden, mergeHidings(context.hidings), context.preformatted, location);
       }
       continue;
     }
@@ -178,7 +247,7 @@ export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): S
       const tag = node.name;
       if (tag === 'script' || tag === 'style') continue;
       const isBlock = BLOCK_ELEMENTS.has(tag);
-      if (isBlock) blockPending = true;
+      if (isBlock) breakBlock();
 
       const mapped = visibility.get(node) ?? [];
       const elementHidings = mergeHidings(context.structural, mapped);
@@ -194,6 +263,7 @@ export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): S
         hidings: wrapper !== null ? structural : strayTitle ? mergeHidings([STRAY_TITLE], elementHidings) : elementHidings,
         structural,
         insideSvg: context.insideSvg || tag === 'svg',
+        preformatted: context.preformatted || tag === 'pre',
         mode: documentTitle ? 'document-title' : svgText ? 'svg-title' : context.mode,
         location: context.location,
       };
@@ -209,6 +279,7 @@ export function buildSegments(doc: ParsedDocument, visibility: VisibilityMap): S
       if (child !== undefined) stack.push({ node: child, context: childContext });
     }
   }
+  flushRun();
   return segments;
 }
 
@@ -221,7 +292,10 @@ export function countWords(segments: readonly Segment[], pick: (segment: Segment
   return total;
 }
 
-/** Plain text of the human view (`profile` null) or of one agent profile, with block breaks as newlines. */
+/**
+ * Plain text of the human view (`profile` null) or of one agent profile, with block breaks as newlines.
+ * Lines of a <pre> block keep their breaks and indentation.
+ */
 export function renderText(segments: readonly Segment[], profile: Profile | null): string {
   let text = '';
   // A block boundary carried by a segment that is not picked still separates the picked text around it.
@@ -233,7 +307,8 @@ export function renderText(segments: readonly Segment[], profile: Profile | null
     text += (breakPending ? '\n' : ' ') + segment.text;
     breakPending = false;
   }
-  const lines = text.split('\n').map((line) => line.trim());
-  const joined = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Segment text is already trimmed, so leading whitespace on a line can only be indentation from a <pre> block.
+  const lines = text.split('\n').map((line) => line.trimEnd());
+  const joined = lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').trimEnd();
   return joined === '' ? '' : `${joined}\n`;
 }

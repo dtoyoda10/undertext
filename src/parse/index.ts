@@ -24,9 +24,43 @@ function childElement(parent: Document | Element, name: string): Element {
   return child;
 }
 
+const DEFINITION = /^ {0,3}\[([^\]]{1,999})\]:[ \t]*(?:<[^>]*>|\S+)[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))[ \t]*$/;
+const FENCE = /^ {0,3}(```|~~~)/;
+const BRACKETED = /\[([^\]\n]{1,999})\]/g;
+
+/**
+ * Titles of link reference definitions that nothing refers to. `[//]: # (text)` is the usual Markdown comment:
+ * it renders to nothing, yet an agent that reads the file reads it. A definition only counts at the start of a
+ * block (after a blank line or another definition), where Markdown cannot take it for paragraph text.
+ */
+function unusedDefinitionTitles(content: string): string[] {
+  const definitions: Array<{ label: string; title: string }> = [];
+  let fence: string | null = null;
+  let startsBlock = true;
+  for (const line of content.split(/\r?\n/)) {
+    const marker = FENCE.exec(line)?.[1];
+    if (marker !== undefined && (fence === null || fence === marker)) fence = fence === null ? marker : null;
+    const match: RegExpExecArray | null = fence === null && startsBlock ? DEFINITION.exec(line) : null;
+    const title = match?.[2] ?? match?.[3] ?? match?.[4];
+    if (match?.[1] !== undefined && title !== undefined) definitions.push({ label: match[1].toLowerCase(), title });
+    startsBlock = match !== null || line.trim() === '';
+  }
+  if (definitions.length === 0) return [];
+
+  // Every definition contributes one `[label]` itself; any further occurrence is a reference that uses it.
+  const spare = new Map<string, number>();
+  for (const [, label = ''] of content.toLowerCase().matchAll(BRACKETED)) spare.set(label, (spare.get(label) ?? 0) + 1);
+  for (const { label } of definitions) spare.set(label, (spare.get(label) ?? 0) - 1);
+  return definitions.filter(({ label }) => (spare.get(label) ?? 0) <= 0).map(({ title }) => title);
+}
+
 function parseMarkdown(content: string): Document {
   const rendered = micromark(content, { allowDangerousHtml: true, extensions: [gfm()], htmlExtensions: [gfmHtml()] });
-  return parseHtml(wrapBody(rendered), false);
+  const root = parseHtml(wrapBody(rendered), false);
+  const body = childElement(childElement(root, 'html'), 'body');
+  // Appended as comment nodes so they are reported like `<!-- -->` in Markdown: hidden, raw profile.
+  for (const title of unusedDefinitionTitles(content)) adapter.appendChild(body, adapter.createCommentNode(title));
+  return root;
 }
 
 /** The content becomes one text node, built through the tree adapter so no character of it is read as markup. */
