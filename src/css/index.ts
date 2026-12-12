@@ -104,7 +104,7 @@ function resolveUrl(href: string, base: string): string | null {
 
 async function fetchSheet(url: string, fetcher: Fetcher, notes: string[]): Promise<string | null> {
   try {
-    return (await fetcher(url, STYLESHEET_FETCH_LIMITS)).body;
+    return (await fetcher(url, STYLESHEET_FETCH_LIMITS, 'stylesheet')).body;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const prefix = `cannot fetch ${url}: `;

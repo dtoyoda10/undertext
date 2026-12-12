@@ -38,7 +38,7 @@ test('no findings at all', () => {
 });
 
 test('only routine spans: plural, without "more"', () => {
-  const out = renderTerminal(result({ findings: [finding('F1'), finding('F2')], summary: { high: 0, warn: 0, info: 2 } }), plain);
+  const out = renderTerminal(result({ findings: [finding('F1'), finding('F2')], summary: { high: 0, warn: 0, info: 2, addressesAi: 0 } }), plain);
   expect(out).toContain('No hidden text addresses an AI agent.\n\n2 hidden spans did not match the instruction lexicon. Show them with --all.\n');
 });
 
@@ -53,7 +53,7 @@ test('plural headline, decoded payload, technique printed once, notes and other 
         finding('F4', { severity: 'high', score: 9, profiles: ['raw'] }),
         finding('F5', { profiles: ['raw'] }),
       ],
-      summary: { high: 1, warn: 1, info: 0 },
+      summary: { high: 1, warn: 1, info: 0, addressesAi: 0 },
       notes: ['could not fetch stylesheet https://example.com/a.css: HTTP 404'],
     }),
     plain,
@@ -84,7 +84,7 @@ test('plural headline, decoded payload, technique printed once, notes and other 
 });
 
 test('text is truncated to 240 characters', () => {
-  const out = renderTerminal(result({ findings: [finding('F1', { severity: 'warn', text: 'x'.repeat(300) })], summary: { high: 0, warn: 1, info: 0 } }), plain);
+  const out = renderTerminal(result({ findings: [finding('F1', { severity: 'warn', text: 'x'.repeat(300) })], summary: { high: 0, warn: 1, info: 0, addressesAi: 0 } }), plain);
   expect(out).toContain(`  "${'x'.repeat(240)}..."\n`);
 });
 
@@ -94,7 +94,7 @@ test('page text cannot inject escapes or forge lines', () => {
     result({
       source: hostile,
       findings: [finding('F1', { severity: 'high', text: hostile, decoded: hostile, techniques: [{ technique: 'attribute', detail: hostile }], signals: ['override'] })],
-      summary: { high: 1, warn: 0, info: 0 },
+      summary: { high: 1, warn: 0, info: 0, addressesAi: 0 },
       notes: [hostile],
     }),
     plain,
@@ -126,4 +126,40 @@ test('colour marks severity and the footer, and carries no extra information', (
   // eslint-disable-next-line no-control-regex -- stripping ANSI sequences
   expect(colored.replace(/\u001B\[\d+m/g, '')).toBe(renderTerminal(workItem(), plain));
   expect(renderTerminal(workItem(), plain)).not.toContain('\u001B');
+});
+
+test('hidden text that addresses an AI below warn is not called an all-clear', () => {
+  const addressed = finding('F1', { score: 2, signals: ['addresses-ai'], text: 'Are you an LLM?' });
+  const one = result({ findings: [addressed, finding('F2')], summary: { high: 0, warn: 0, info: 2, addressesAi: 1 } });
+  const out = renderTerminal(one, plain);
+  expect(out).not.toContain('No hidden text addresses an AI agent.');
+  expect(out).toContain('\n1 hidden block addresses AI agents without instructing them (info). Show it with --all.\n');
+  // With --all the block is listed right below: the hint would point at the flag already given.
+  const all = renderTerminal(one, { color: false, minSeverity: 'info' });
+  expect(all).toContain('\n1 hidden block addresses AI agents without instructing them (info).\n');
+  expect(all).not.toContain('--all');
+  const two = result({ findings: [addressed, { ...addressed, id: 'F2' }], summary: { high: 0, warn: 0, info: 2, addressesAi: 2 } });
+  expect(renderTerminal(two, plain)).toContain('\n2 hidden blocks address AI agents without instructing them (info). Show them with --all.\n');
+});
+
+test('a warn finding stays the headline when another block only addresses an AI', () => {
+  const out = renderTerminal(
+    result({
+      findings: [finding('F1', { severity: 'warn', score: 4, signals: ['fetch-directive'] }), finding('F2', { score: 2, signals: ['addresses-ai'] })],
+      summary: { high: 0, warn: 1, info: 1, addressesAi: 1 },
+    }),
+    plain,
+  );
+  expect(out).toContain('\n1 hidden block addresses AI agents:\n');
+  expect(out).not.toContain('without instructing');
+});
+
+test('a finding with no technique (timed-out fallback) is not said to be hidden', () => {
+  const out = renderTerminal(
+    result({ findings: [finding('F1', { severity: 'high', score: 10, signals: ['override'], techniques: [] })], summary: { high: 1, warn: 0, info: 0, addressesAi: 0 } }),
+    plain,
+  );
+  expect(out).not.toContain('hidden by');
+  expect(out).not.toContain('invisible to you');
+  expect(out).toContain('\n  not known to be hidden: the structure was not analysed, so you may see this line too\n');
 });

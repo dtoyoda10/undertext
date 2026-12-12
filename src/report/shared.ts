@@ -3,6 +3,8 @@ import { SEVERITY_ORDER } from '../types.js';
 
 export const LIMITS_LINE = 'Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.';
 
+export const ALL_CLEAR_LINE = 'No hidden text addresses an AI agent.';
+
 const TEXT_LIMIT = 240;
 
 export const SEVERITY_WORD: Record<Severity, string> = { high: 'HIGH', warn: 'WARN', info: 'INFO' };
@@ -25,6 +27,18 @@ export function headline(result: ScanResult): string {
   const human = result.humanWords.toLocaleString('en-US');
   const agent = result.agentWords.toLocaleString('en-US');
   return `You see ${human} ${result.humanWords === 1 ? 'word' : 'words'}. Your agent sees ${agent} (profile: ${result.profile}).`;
+}
+
+/**
+ * Said when hidden text speaks to an AI but asks nothing of it, so it stays at info. Null when no such text exists.
+ * With warn or high findings present those are the headline, and this line would only repeat the info count.
+ */
+export function addressedLine(result: ScanResult): string | null {
+  const count = result.summary.addressesAi;
+  if (count === 0) return null;
+  return count === 1
+    ? '1 hidden block addresses AI agents without instructing them (info).'
+    : `${count} hidden blocks address AI agents without instructing them (info).`;
 }
 
 export function splitByProfile(result: ScanResult): { inProfile: Finding[]; elsewhere: Finding[] } {

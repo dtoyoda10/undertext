@@ -1,5 +1,5 @@
 import type { Finding, ScanResult, Segment, Severity } from '../types.js';
-import { LIMITS_LINE, SEVERITY_WORD, headline, hidingLabel, splitByProfile, truncate } from './shared.js';
+import { ALL_CLEAR_LINE, LIMITS_LINE, SEVERITY_WORD, addressedLine, headline, hidingLabel, splitByProfile, truncate } from './shared.js';
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -179,6 +179,11 @@ export function renderHtml(result: ScanResult): string {
     },
   );
 
+  const flagged = result.summary.high + result.summary.warn;
+  const verdict =
+    flagged > 0
+      ? `${flagged} hidden ${flagged === 1 ? 'block addresses' : 'blocks address'} AI agents.`
+      : (addressedLine(result) ?? ALL_CLEAR_LINE);
   const page = html`<!doctype html>
 <html lang="en">
 <head>
@@ -198,6 +203,7 @@ export function renderHtml(result: ScanResult): string {
 <li class="badge sev-warn">${result.summary.warn} warn</li>
 <li class="badge sev-info">${result.summary.info} info</li>
 </ul>
+<p class="verdict">${verdict}</p>
 <p class="muted">${LIMITS_LINE} Format: ${result.format}. undertext ${result.version}.</p>
 </header>
 <main>

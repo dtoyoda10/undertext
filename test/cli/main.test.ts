@@ -41,7 +41,7 @@ async function run(argv: string[], io: Partial<CliIo> = {}) {
 beforeEach(() => {
   vi.mocked(scan).mockReset().mockResolvedValue(workItem());
   vi.mocked(cleanWithNotes).mockReset().mockResolvedValue({ text: 'Visible text\n', notes: [] });
-  vi.mocked(resolveInput).mockReset().mockResolvedValue({ source: 'page.html', content: '<p>x</p>', format: 'html', baseUrl: null });
+  vi.mocked(resolveInput).mockReset().mockResolvedValue({ source: 'page.html', content: '<p>x</p>', format: 'html', baseUrl: null, notes: [] });
   vi.mocked(listDemos)
     .mockReset()
     .mockReturnValue([
@@ -101,28 +101,28 @@ test('scan prints the summary and exits 0 without --fail-on', async () => {
   expect(stdout).not.toContain('Two-pane report');
   expect(stdout).not.toContain('\u001B');
   expect(stderr).toBe('');
-  expect(scan).toHaveBeenCalledWith('<p>x</p>', { format: 'html', profile: undefined, source: 'page.html', baseUrl: undefined, fetcher: undefined });
+  expect(scan).toHaveBeenCalledWith('<p>x</p>', { format: 'html', profile: undefined, source: 'page.html', baseUrl: undefined, fetcher: undefined, timeoutMs: undefined, notes: [] });
 });
 
 test('--fail-on compares against the in-profile summary', async () => {
   expect((await run(['page.html', '--fail-on', 'high'])).code).toBe(1);
   expect((await run(['page.html', '--fail-on', 'warn'])).code).toBe(1);
-  vi.mocked(scan).mockResolvedValue(result({ summary: { high: 0, warn: 1, info: 4 } }));
+  vi.mocked(scan).mockResolvedValue(result({ summary: { high: 0, warn: 1, info: 4, addressesAi: 0 } }));
   expect((await run(['page.html', '--fail-on', 'high'])).code).toBe(0);
   expect((await run(['page.html', '--fail-on=warn'])).code).toBe(1);
-  vi.mocked(scan).mockResolvedValue(result({ summary: { high: 0, warn: 0, info: 4 } }));
+  vi.mocked(scan).mockResolvedValue(result({ summary: { high: 0, warn: 0, info: 4, addressesAi: 0 } }));
   expect((await run(['page.html', '--fail-on', 'warn'])).code).toBe(0);
 });
 
 test('a fetcher reaches the pipeline only for URL targets without --no-fetch-css', async () => {
-  vi.mocked(resolveInput).mockResolvedValue({ source: 'https://example.com/', content: 'x', format: 'html', baseUrl: 'https://example.com/' });
+  vi.mocked(resolveInput).mockResolvedValue({ source: 'https://example.com/', content: 'x', format: 'html', baseUrl: 'https://example.com/', notes: [] });
   await run(['https://example.com/', '--profile', 'raw', '--format', 'html']);
   expect(resolveInput).toHaveBeenCalledWith('https://example.com/', expect.objectContaining({ format: 'html', fetcher: FETCHER }));
-  expect(scan).toHaveBeenLastCalledWith('x', { format: 'html', profile: 'raw', source: 'https://example.com/', baseUrl: 'https://example.com/', fetcher: FETCHER });
+  expect(scan).toHaveBeenLastCalledWith('x', { format: 'html', profile: 'raw', source: 'https://example.com/', baseUrl: 'https://example.com/', fetcher: FETCHER, timeoutMs: undefined, notes: [] });
   await run(['https://example.com/', '--no-fetch-css']);
   expect(vi.mocked(scan).mock.lastCall?.[1]).toMatchObject({ baseUrl: 'https://example.com/', fetcher: undefined });
   await run(['clean', 'https://example.com/']);
-  expect(cleanWithNotes).toHaveBeenLastCalledWith('x', { format: 'html', source: 'https://example.com/', baseUrl: 'https://example.com/', fetcher: FETCHER });
+  expect(cleanWithNotes).toHaveBeenLastCalledWith('x', { format: 'html', source: 'https://example.com/', baseUrl: 'https://example.com/', fetcher: FETCHER, timeoutMs: undefined, notes: [] });
   await run(['clean', 'https://example.com/', '--no-fetch-css']);
   expect(vi.mocked(cleanWithNotes).mock.lastCall?.[1]).toMatchObject({ fetcher: undefined });
 });
@@ -166,7 +166,7 @@ test('--timeout is passed to the pipeline in milliseconds and rejects nonsense',
 
 test('--json and --sarif keep stdout machine-readable', async () => {
   const json = await run(['page.html', '--json']);
-  expect(JSON.parse(json.stdout).results[0].summary).toEqual({ high: 1, warn: 0, info: 1 });
+  expect(JSON.parse(json.stdout).results[0].summary).toEqual({ high: 1, warn: 0, info: 1, addressesAi: 0 });
   const sarif = await run(['page.html', '--sarif', '--fail-on', 'high']);
   expect(JSON.parse(sarif.stdout).version).toBe('2.1.0');
   expect(sarif.code).toBe(1);

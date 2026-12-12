@@ -1,14 +1,18 @@
 import { lookup } from 'node:dns/promises';
-import type { FetchLimits, FetchedResource, Fetcher } from '../types.js';
+import type { FetchLimits, FetchedResource, Fetcher, ResourceKind } from '../types.js';
 import { PrivateNetworkError, UndertextError } from '../types.js';
 import { VERSION } from '../version.js';
 import { classifyAddress } from './address.js';
 import { charsetOf, decodeBytes } from './decode.js';
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const REQUEST_HEADERS = {
-  'User-Agent': `undertext/${VERSION}`,
-  Accept: 'text/html,text/markdown,text/css,text/plain;q=0.9,*/*;q=0.5',
+/**
+ * What a browser sends. A page request that also invites Markdown makes some sites answer with Markdown, and then
+ * the HTML a person sees is never analysed.
+ */
+const ACCEPT: Record<ResourceKind, string> = {
+  page: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  stylesheet: 'text/css,*/*;q=0.1',
 };
 const GENERIC_HINT = 'check the URL, or save the page and pass the file path';
 const SCHEME_HINT = 'only http and https URLs are fetched';
@@ -148,11 +152,13 @@ async function fetchBounded(
   limits: FetchLimits,
   signal: AbortSignal,
   guard: (url: URL, redirected: boolean) => Promise<void>,
+  kind: ResourceKind,
 ): Promise<FetchedResource> {
+  const headers = { 'User-Agent': `undertext/${VERSION}`, Accept: ACCEPT[kind] };
   let url = parseHttpUrl(start);
   for (let redirects = 0; ; redirects += 1) {
     await guard(url, redirects > 0);
-    const response = await fetch(url, { redirect: 'manual', headers: REQUEST_HEADERS, signal });
+    const response = await fetch(url, { redirect: 'manual', headers, signal });
     if (REDIRECT_STATUSES.has(response.status)) {
       await response.body?.cancel();
       const location = response.headers.get('location');
@@ -181,10 +187,10 @@ async function fetchBounded(
  */
 export function createFetcher(options: FetcherOptions = {}): Fetcher {
   const guard = createGuard(options);
-  return async (url, limits) => {
+  return async (url, limits, kind = 'page') => {
     const signal = AbortSignal.timeout(limits.timeoutMs);
     try {
-      return await fetchBounded(url, limits, signal, guard);
+      return await fetchBounded(url, limits, signal, guard, kind);
     } catch (error) {
       if (error instanceof PrivateNetworkFailure) throw new PrivateNetworkError(`cannot fetch ${url}: ${error.message}`, PRIVATE_HINT);
       if (error instanceof FetchFailure) throw fetchError(url, error.message, error.hint);

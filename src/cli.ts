@@ -221,6 +221,7 @@ async function runScan(args: ParsedArgs, io: CliIo): Promise<number> {
     baseUrl,
     fetcher,
     timeoutMs: budget,
+    notes: input.notes,
   });
   return report(result, args, io);
 }
@@ -233,6 +234,7 @@ async function runClean(args: ParsedArgs, io: CliIo): Promise<number> {
     baseUrl,
     fetcher,
     timeoutMs: budget,
+    notes: input.notes,
   });
   io.stdout(text);
   // stdout carries only the cleaned text; what could not be checked goes to stderr so a pipeline still sees it.

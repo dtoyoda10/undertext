@@ -375,3 +375,15 @@ describe('resolveStyles: linked stylesheets', () => {
     expect(notes).toEqual([]);
   });
 });
+
+describe('resolveStyles: request kind', () => {
+  it('asks the fetcher for a stylesheet, not a page', async () => {
+    const kinds: Array<string | undefined> = [];
+    const fetcher: Fetcher = async (url, _limits, kind) => {
+      kinds.push(kind);
+      return Promise.resolve({ url, status: 200, contentType: 'text/css', body: '' });
+    };
+    await resolveStyles(html('<link rel="stylesheet" href="/a.css"><p>x</p>'), { fetcher, baseUrl: 'https://site.test/' });
+    expect(kinds).toEqual(['stylesheet']);
+  });
+});

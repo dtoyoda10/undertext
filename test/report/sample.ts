@@ -33,7 +33,7 @@ export function result(overrides: Partial<ScanResult> = {}): ScanResult {
     agentWords: 3,
     segments: [],
     findings: [],
-    summary: { high: 0, warn: 0, info: 0 },
+    summary: { high: 0, warn: 0, info: 0, addressesAi: 0 },
     notes: [],
     ...overrides,
   };
@@ -71,6 +71,6 @@ export function workItem(): ScanResult {
       finding('F1', { techniques: srOnly, segmentIndex: 0 }),
       finding('F3', { text: 'build 1234', channel: 'comment', techniques: comment, profiles: ['raw'], segmentIndex: 4 }),
     ],
-    summary: { high: 1, warn: 0, info: 1 },
+    summary: { high: 1, warn: 0, info: 1, addressesAi: 0 },
   });
 }

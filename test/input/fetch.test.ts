@@ -136,12 +136,22 @@ describe('createFetcher: success', () => {
     expect(resource.body).toBe('plain');
   });
 
-  test('identifies itself as undertext/<version> and asks for text formats', async () => {
+  test('identifies itself as undertext/<version> and asks for a page the way a browser does', async () => {
     await fetcher(`${origin}/page`, LIMITS);
     expect(requests).toHaveLength(1);
     expect(requests[0]?.method).toBe('GET');
     expect(requests[0]?.headers['user-agent']).toBe(`undertext/${VERSION}`);
-    expect(requests[0]?.headers.accept).toBe('text/html,text/markdown,text/css,text/plain;q=0.9,*/*;q=0.5');
+    const accept = requests[0]?.headers.accept ?? '';
+    expect(accept.startsWith('text/html,')).toBe(true);
+    // Inviting Markdown makes some sites answer with it, and the HTML a person sees is then never analysed.
+    expect(accept).not.toMatch(/markdown|text\/plain|text\/css/);
+  });
+
+  test('asks for a stylesheet as CSS', async () => {
+    await fetcher(`${origin}/page`, LIMITS, 'stylesheet');
+    expect(requests[0]?.headers.accept).toBe('text/css,*/*;q=0.1');
+    await fetcher(`${origin}/page`, LIMITS, 'page');
+    expect(requests[1]?.headers.accept).toMatch(/^text\/html,/);
   });
 
   test('decodes invalid UTF-8 with replacement characters instead of failing', async () => {

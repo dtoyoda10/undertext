@@ -43,6 +43,7 @@ describe('resolveInput: stdin', () => {
       content: '<p>héllo wörld</p>',
       format: 'markdown',
       baseUrl: null,
+      notes: [],
     });
   });
 
@@ -126,6 +127,7 @@ describe('resolveInput: file', () => {
       content: '# Notes\n\n<div>one</div><div>two</div><div>three</div>\n',
       format: 'markdown',
       baseUrl: null,
+      notes: [],
     });
   });
 
@@ -217,6 +219,7 @@ describe('resolveInput: URL', () => {
       content: '# Guide\n',
       format: 'markdown',
       baseUrl: `${origin}/docs/guide.md?plain=1`,
+      notes: [],
     });
   });
 
@@ -233,7 +236,7 @@ describe('resolveInput: URL', () => {
     };
     const input = await resolveInput('HTTPS://example.com', { fetcher, stdin: noStdin() });
     expect(calls).toEqual([['HTTPS://example.com', DEFAULT_FETCH_LIMITS]]);
-    expect(input).toEqual({ source: 'https://example.com/', content: '<html></html>', format: 'html', baseUrl: 'https://example.com/' });
+    expect(input).toEqual({ source: 'https://example.com/', content: '<html></html>', format: 'html', baseUrl: 'https://example.com/', notes: [] });
   });
 
   test('a fetch failure propagates as a fetch error', async () => {
@@ -251,5 +254,31 @@ describe('resolveInput: URL', () => {
     expect(error.code).toBe('fetch');
     expect(error.message).toBe(`cannot fetch ${target}: unsupported URL scheme "${scheme}"`);
     expect(error.hint).toBe('only http and https URLs are fetched');
+  });
+});
+
+describe('resolveInput: a URL that does not answer with HTML', () => {
+  const answering = (url: string, contentType: string | null, body: string): Fetcher => () =>
+    Promise.resolve({ url, status: 200, contentType, body });
+
+  test('says which content type was analysed', async () => {
+    const input = await resolveInput('https://example.com/docs/start', {
+      fetcher: answering('https://example.com/docs/start', 'text/markdown; charset=utf-8', '# Start\n\nInstall it.\n'),
+      stdin: noStdin(),
+    });
+    expect(input.format).toBe('markdown');
+    expect(input.notes).toEqual(['the server answered with text/markdown, not HTML: analysed as markdown, which may differ from the page a browser shows']);
+  });
+
+  test.each([
+    ['https://example.com/docs/start', 'text/html; charset=utf-8', '<p>hi</p>'],
+    ['https://example.com/docs/start', 'application/xhtml+xml', '<p>hi</p>'],
+    ['https://example.com/docs/start', null, '<p>hi</p>'],
+    // The URL names a Markdown or text file: that file is what was asked for.
+    ['https://example.com/repo/main/README.md', 'text/plain; charset=utf-8', '# Readme\n'],
+    ['https://example.com/llms.txt', 'text/plain', 'Docs index\n'],
+  ])('adds no note for %s served as %s', async (url, contentType, body) => {
+    const input = await resolveInput(url, { fetcher: answering(url, contentType, body), stdin: noStdin() });
+    expect(input.notes).toEqual([]);
   });
 });

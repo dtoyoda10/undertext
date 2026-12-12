@@ -35,9 +35,9 @@ function inputNotes(content: string): string[] {
 /** Stylesheets a fetcher refused as private-network are counted, not failed: the page did not earn an error per link. */
 function countingRefusals(fetcher: Fetcher | undefined, refused: PrivateNetworkError[]): Fetcher | undefined {
   if (fetcher === undefined) return undefined;
-  return async (url, limits) => {
+  return async (url, limits, kind) => {
     try {
-      return await fetcher(url, limits);
+      return await fetcher(url, limits, kind);
     } catch (error) {
       if (!(error instanceof PrivateNetworkError)) throw error;
       refused.push(error);
@@ -53,6 +53,38 @@ function refusalNotes(refused: readonly PrivateNetworkError[]): string[] {
   return [
     `skipped ${refused.length} linked stylesheet${refused.length === 1 ? '' : 's'} on loopback or private-network addresses: ` +
       `text hidden only by those is counted as visible${hint}`,
+  ];
+}
+
+/** Below this many visible words a page with large inline scripts is taken to be drawn by them. */
+const SPARSE_PAGE_WORDS = 200;
+const SCRIPT_PAYLOAD_CHARS = 10_000;
+
+/** Characters inside `<script>` elements. A linear scan: the input may be 20 MB of anything. */
+function scriptChars(content: string): number {
+  const lower = content.toLowerCase();
+  let total = 0;
+  for (let position = 0; ; ) {
+    const open = lower.indexOf('<script', position);
+    if (open === -1) break;
+    const start = lower.indexOf('>', open);
+    if (start === -1) break;
+    const close = lower.indexOf('</script', start);
+    if (close === -1) break;
+    total += close - start - 1;
+    position = close + '</script'.length;
+  }
+  return total;
+}
+
+/** A page that ships little text and a lot of script is usually drawn in the browser: say that the drawn page was not seen. */
+function scriptRenderedNotes(content: string, humanWords: number): string[] {
+  if (humanWords >= SPARSE_PAGE_WORDS) return [];
+  const payload = scriptChars(content);
+  if (payload < SCRIPT_PAYLOAD_CHARS) return [];
+  return [
+    `this page appears to be rendered by JavaScript (${humanWords.toLocaleString('en-US')} visible ${humanWords === 1 ? 'word' : 'words'}, ` +
+      `${payload.toLocaleString('en-US')} characters of script): undertext sees only the server HTML, not what the scripts draw`,
   ];
 }
 
@@ -104,6 +136,8 @@ async function analyse(content: string, options: ScanOptions): Promise<Analysis>
         'wording in the raw input); text hidden by markup or CSS was not identified',
     ];
   }
+  const humanWords = countWords(segments, (segment) => !segment.hidden);
+  const rendered = structural && format === 'html' ? scriptRenderedNotes(content, humanWords) : [];
   return {
     structural,
     result: {
@@ -111,10 +145,11 @@ async function analyse(content: string, options: ScanOptions): Promise<Analysis>
       source,
       format,
       profile,
-      humanWords: countWords(segments, (segment) => !segment.hidden),
+      humanWords,
       agentWords: countWords(segments, (segment) => segment.profiles.includes(profile)),
       segments,
-      notes: [...inputNotes(content), ...notes],
+      // The same stylesheet linked twice fails twice: one note says it.
+      notes: [...new Set([...(options.notes ?? []), ...inputNotes(content), ...rendered, ...notes])],
     },
   };
 }
@@ -205,6 +240,7 @@ function findingFor(
 }
 
 const VISIBLE_DUPLICATE_SIGNAL = 'duplicates-visible';
+const ADDRESS_SIGNAL = 'addresses-ai';
 
 function comparable(text: string): string {
   return stripInvisible(text).replace(/\s+/g, ' ').trim().toLowerCase();
@@ -241,7 +277,12 @@ export async function scan(content: string, options: ScanOptions = {}): Promise<
     ...result,
     agentWords: result.agentWords + smuggledWords,
     findings,
-    summary: { high: count('high'), warn: count('warn'), info: count('info') },
+    summary: {
+      high: count('high'),
+      warn: count('warn'),
+      info: count('info'),
+      addressesAi: inProfile.filter((finding) => finding.severity === 'info' && finding.signals.includes(ADDRESS_SIGNAL)).length,
+    },
   };
 }
 

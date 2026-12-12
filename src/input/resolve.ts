@@ -12,6 +12,8 @@ export interface ResolvedInput {
   format: InputFormat;
   /** Set for URL inputs only. */
   baseUrl: string | null;
+  /** Things the user should know about how the input was obtained, e.g. a URL that did not answer with HTML. */
+  notes: string[];
 }
 
 export interface ResolveOptions {
@@ -80,11 +82,24 @@ async function readDocumentFile(path: string): Promise<string> {
   return decodeBytes(bytes);
 }
 
+const DOCUMENT_PATH = /\.(?:md|mdx|markdown|txt|text)$/i;
+const HTML_TYPE = /^(?:text\/html|application\/xhtml\+xml)$/;
+
+/**
+ * A page URL that answers with something other than HTML was not analysed as the page a browser shows. A URL that
+ * names a Markdown or text file is exactly what was asked for and needs no note.
+ */
+function negotiationNotes(url: string, contentType: string | null, format: InputFormat): string[] {
+  const type = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  if (type === '' || HTML_TYPE.test(type) || DOCUMENT_PATH.test(new URL(url).pathname)) return [];
+  return [`the server answered with ${type}, not HTML: analysed as ${format}, which may differ from the page a browser shows`];
+}
+
 /** `target` is an http(s) URL, a file path, or `-` for stdin. */
 export async function resolveInput(target: string, options: ResolveOptions): Promise<ResolvedInput> {
   if (target === '-') {
     const content = await readStdin(options.stdin);
-    return { source: '<stdin>', content, format: options.format ?? detectFormat({ content }), baseUrl: null };
+    return { source: '<stdin>', content, format: options.format ?? detectFormat({ content }), baseUrl: null, notes: [] };
   }
 
   if (/^https?:\/\//i.test(target)) {
@@ -92,12 +107,12 @@ export async function resolveInput(target: string, options: ResolveOptions): Pro
     const content = stripBom(resource.body);
     const format =
       options.format ?? detectFormat({ name: new URL(resource.url).pathname, contentType: resource.contentType, content });
-    return { source: resource.url, content, format, baseUrl: resource.url };
+    return { source: resource.url, content, format, baseUrl: resource.url, notes: negotiationNotes(resource.url, resource.contentType, format) };
   }
 
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(target)?.[1];
   if (scheme !== undefined) throw unsupportedSchemeError(target, scheme.toLowerCase());
 
   const content = await readDocumentFile(target);
-  return { source: target, content, format: options.format ?? detectFormat({ name: target, content }), baseUrl: null };
+  return { source: target, content, format: options.format ?? detectFormat({ name: target, content }), baseUrl: null, notes: [] };
 }
