@@ -122,7 +122,7 @@ test('a fetcher reaches the pipeline only for URL targets without --no-fetch-css
   await run(['https://example.com/', '--no-fetch-css']);
   expect(vi.mocked(scan).mock.lastCall?.[1]).toMatchObject({ baseUrl: 'https://example.com/', fetcher: undefined });
   await run(['clean', 'https://example.com/']);
-  expect(cleanWithNotes).toHaveBeenLastCalledWith('x', { format: 'html', baseUrl: 'https://example.com/', fetcher: FETCHER });
+  expect(cleanWithNotes).toHaveBeenLastCalledWith('x', { format: 'html', source: 'https://example.com/', baseUrl: 'https://example.com/', fetcher: FETCHER });
   await run(['clean', 'https://example.com/', '--no-fetch-css']);
   expect(vi.mocked(cleanWithNotes).mock.lastCall?.[1]).toMatchObject({ fetcher: undefined });
 });
@@ -141,31 +141,27 @@ test('clean reports what it could not check on stderr, keeping stdout for the te
   });
 });
 
-test('clean never writes page-supplied control characters to stdout', async () => {
-  vi.mocked(cleanWithNotes).mockResolvedValue({ text: 'hi \u001B]0;PWNED\u0007\u001B[2Jthere\r\u009B31m\u007F\n\tnext\n', notes: [] });
-  expect(await run(['clean', '-'])).toEqual({
-    code: 0,
-    stdout: 'hi ]0;PWNED[2Jthere31m\n\tnext\n',
-    stderr: 'note: removed 6 control characters\n',
-  });
-});
-
-test.each([['page.html'], ['clean']])('empty input is an error, not an all-clear (%s)', async (command) => {
-  vi.mocked(resolveInput).mockResolvedValue({ source: '<stdin>', content: ' \n', format: 'html', baseUrl: null });
-  expect(await run(command === 'clean' ? ['clean', '-'] : ['-', '--fail-on', 'warn'])).toEqual({
+// Control-character stripping, the empty-input error and the binary-input note live in the library now:
+// test/cli/library.test.ts covers them through scan(), clean() and the real CLI pipeline.
+test('an input error from the pipeline is reported with its hint, exit 3', async () => {
+  vi.mocked(scan).mockRejectedValue(new UndertextError('input', '<stdin> is empty', 'an empty input usually means the download failed'));
+  expect(await run(['-', '--fail-on', 'warn'])).toEqual({
     code: 3,
     stdout: '',
-    stderr: 'undertext: <stdin> is empty\n  hint: an empty input usually means the download or command that produced it failed\n',
+    stderr: 'undertext: <stdin> is empty\n  hint: an empty input usually means the download failed\n',
   });
-  expect(scan).not.toHaveBeenCalled();
-  expect(cleanWithNotes).not.toHaveBeenCalled();
 });
 
-test('binary input is scanned with a note saying the result is not meaningful', async () => {
-  vi.mocked(resolveInput).mockResolvedValue({ source: 'blob.pdf', content: `%PDF-1.4 ${'\uFFFD\u0001'.repeat(20)}`, format: 'html', baseUrl: null });
-  const note = 'note: input does not look like text (40 undecodable or control characters): the result is not meaningful\n';
-  expect((await run(['blob.pdf'])).stdout).toContain(note);
-  expect((await run(['clean', 'blob.pdf'])).stderr).toBe(note);
+test('--timeout is passed to the pipeline in milliseconds and rejects nonsense', async () => {
+  await run(['page.html', '--timeout', '2.5']);
+  expect(vi.mocked(scan).mock.lastCall?.[1]).toMatchObject({ timeoutMs: 2500 });
+  await run(['clean', 'page.html', '--timeout=7']);
+  expect(vi.mocked(cleanWithNotes).mock.lastCall?.[1]).toMatchObject({ timeoutMs: 7000 });
+  for (const bad of ['0', 'soon', '-1', '99999']) {
+    const { code, stderr } = await run(['page.html', `--timeout=${bad}`]);
+    expect(code).toBe(2);
+    expect(stderr).toContain('--timeout must be a number of seconds');
+  }
 });
 
 test('--json and --sarif keep stdout machine-readable', async () => {

@@ -1,46 +1,139 @@
 import { resolveStyles } from './css/index.js';
+import { BudgetExceeded, runWithin } from './input/budget.js';
 import { detectFormat } from './input/detect.js';
 import { parseDocument } from './parse/index.js';
 import { scoreText } from './score/index.js';
-import type { CleanOptions, Finding, Hiding, ScanOptions, ScanResult, Segment, SourceLocation } from './types.js';
-import { SEVERITY_ORDER } from './types.js';
+import type { CleanOptions, Fetcher, Finding, Hiding, ScanOptions, ScanResult, Segment, SourceLocation } from './types.js';
+import { DEFAULT_SCAN_TIMEOUT_MS, PrivateNetworkError, SEVERITY_ORDER, UndertextError } from './types.js';
 import { findInvisible, stripInvisible } from './unicode/index.js';
 import { VERSION } from './version.js';
-import { buildSegments, countWords, renderText } from './views/index.js';
+import { buildSegments, countWords, placementOf, renderText } from './views/index.js';
 import { annotateVisibility } from './visibility/index.js';
 
-async function segmentsOf(content: string, options: ScanOptions): Promise<{ result: Omit<ScanResult, 'findings' | 'summary'> }> {
+/** C0 except tab and newline, DEL and C1: a browser renders none of them, and a terminal obeys some (ESC, BEL, CR). */
+const CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/gu;
+/** Bytes that did not decode as UTF-8, and control characters no text format uses. */
+const BINARY_CHARACTERS = /\uFFFD|[^\P{Cc}\s]/gu;
+const BINARY_SHARE = 0.1;
+const EMPTY_HINT = 'an empty input usually means the download or command that produced it failed';
+const EVERY_PROFILE: Segment['profiles'] = ['raw', 'text', 'markdown'];
+
+interface Analysis {
+  result: Omit<ScanResult, 'findings' | 'summary'>;
+  /** False when the structural scan ran out of time and the segments are the raw lines of the input. */
+  structural: boolean;
+}
+
+/** Notes about the input itself, so an all-clear over something that is not a page is never unqualified. */
+function inputNotes(content: string): string[] {
+  const suspect = content.match(BINARY_CHARACTERS)?.length ?? 0;
+  return suspect > content.length * BINARY_SHARE
+    ? [`input does not look like text (${suspect.toLocaleString('en-US')} undecodable or control characters): the result is not meaningful`]
+    : [];
+}
+
+/** Stylesheets a fetcher refused as private-network are counted, not failed: the page did not earn an error per link. */
+function countingRefusals(fetcher: Fetcher | undefined, refused: PrivateNetworkError[]): Fetcher | undefined {
+  if (fetcher === undefined) return undefined;
+  return async (url, limits) => {
+    try {
+      return await fetcher(url, limits);
+    } catch (error) {
+      if (!(error instanceof PrivateNetworkError)) throw error;
+      refused.push(error);
+      return { url, status: 0, contentType: null, body: '' };
+    }
+  };
+}
+
+function refusalNotes(refused: readonly PrivateNetworkError[]): string[] {
+  const [first] = refused;
+  if (first === undefined) return [];
+  const hint = first.hint === null ? '' : ` (${first.hint})`;
+  return [
+    `skipped ${refused.length} linked stylesheet${refused.length === 1 ? '' : 's'} on loopback or private-network addresses: ` +
+      `text hidden only by those is counted as visible${hint}`,
+  ];
+}
+
+/** The raw input, one visible segment per non-blank line: all that is known when the structure could not be analysed. */
+function plainTextSegments(content: string): Segment[] {
+  const segments: Segment[] = [];
+  let offset = 0;
+  content.split('\n').forEach((line, index) => {
+    if (line.trim() !== '') {
+      segments.push({
+        text: line,
+        channel: 'text',
+        hidden: false,
+        techniques: [],
+        profiles: EVERY_PROFILE,
+        location: { line: index + 1, column: 1, startOffset: offset, endOffset: offset + line.length },
+        blockStart: true,
+      });
+    }
+    offset += line.length + 1;
+  });
+  return segments;
+}
+
+async function analyse(content: string, options: ScanOptions): Promise<Analysis> {
+  const source = options.source ?? '<string>';
+  if (content.trim() === '') throw new UndertextError('input', `${source} is empty`, EMPTY_HINT);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_SCAN_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new UndertextError('usage', 'timeoutMs must be a positive number of milliseconds');
   const format = options.format ?? detectFormat({ content });
   // An agent given a Markdown or plain-text file reads the file itself, comments included; a web page is usually converted first.
   const profile = options.profile ?? (format === 'html' ? 'text' : 'raw');
-  const doc = parseDocument(content, format);
-  const resolution = await resolveStyles(doc, { baseUrl: options.baseUrl, fetcher: options.fetcher });
-  const segments = buildSegments(doc, annotateVisibility(doc, resolution.styles));
+  const deadline = Date.now() + timeoutMs;
+  const refused: PrivateNetworkError[] = [];
+  let segments: Segment[];
+  let notes: string[];
+  let structural = true;
+  try {
+    const doc = runWithin(deadline, () => parseDocument(content, format));
+    const resolution = await resolveStyles(doc, { baseUrl: options.baseUrl, fetcher: countingRefusals(options.fetcher, refused) });
+    segments = runWithin(deadline, () => buildSegments(doc, annotateVisibility(doc, resolution.styles)));
+    notes = [...resolution.notes, ...refusalNotes(refused)];
+  } catch (error) {
+    if (!(error instanceof BudgetExceeded)) throw error;
+    structural = false;
+    segments = plainTextSegments(content);
+    notes = [
+      `structural scan timed out after ${timeoutMs / 1000} s: scanned as plain text instead (invisible Unicode and instruction ` +
+        'wording in the raw input); text hidden by markup or CSS was not identified',
+    ];
+  }
   return {
+    structural,
     result: {
       version: VERSION,
-      source: options.source ?? '<string>',
+      source,
       format,
       profile,
       humanWords: countWords(segments, (segment) => !segment.hidden),
       agentWords: countWords(segments, (segment) => segment.profiles.includes(profile)),
       segments,
-      notes: resolution.notes,
+      notes: [...inputNotes(content), ...notes],
     },
   };
 }
 
 /**
  * The units a finding is reported for. A run of hidden body text is one unit however much markup cuts it up,
- * so an instruction split by `<b>`, `<br>` or `<li>` is scored as the sentence an agent reads. Only visible
- * text ends a run: a hidden attribute or comment in the middle is its own unit and leaves the run open.
+ * so an instruction split by `<b>`, `<br>` or `<li>` is scored as the sentence an agent reads. Visible text ends
+ * a run, and so does a new block hidden by a different element; a hidden attribute or comment in the middle is
+ * its own unit and leaves the run open.
  */
 function findingUnits(segments: readonly Segment[]): number[][] {
   const units: number[][] = [];
   let run: number[] | null = null;
   segments.forEach((segment, index) => {
     if (segment.hidden && segment.channel === 'text') {
-      if (run === null) {
+      // A new block under a different hiding element is another text: two closed tab panels are not one sentence.
+      const first = run === null ? undefined : segments[run[0] ?? index];
+      const sameText = first !== undefined && (!segment.blockStart || placementOf(first).hiddenRoot === placementOf(segment).hiddenRoot);
+      if (run === null || !sameText) {
         run = [index];
         units.push(run);
       } else {
@@ -61,12 +154,21 @@ function spanOf(parts: readonly Segment[]): SourceLocation | null {
   return { ...first, endOffset };
 }
 
-function findingFor(parts: readonly Segment[], segmentIndex: number): Omit<Finding, 'id'> | null {
+/**
+ * `visibilityKnown` is false in the plain-text fallback: nothing says which lines a person sees, so every line
+ * is scored and the ones that read like an instruction are reported with no hiding technique.
+ */
+function findingFor(
+  parts: readonly Segment[],
+  segmentIndex: number,
+  visibilityKnown: boolean,
+  visibleText: () => string,
+): Omit<Finding, 'id'> | null {
   const [first] = parts;
   if (first === undefined) return null;
   const raw = parts.map((part) => part.text).join(' ');
   const hits = findInvisible(raw);
-  if (!first.hidden && hits.length === 0) return null;
+  if (visibilityKnown && !first.hidden && hits.length === 0) return null;
   const techniques: Hiding[] = [];
   for (const hiding of parts.flatMap((part) => part.techniques)) {
     if (!techniques.some((known) => known.technique === hiding.technique)) techniques.push(hiding);
@@ -80,8 +182,14 @@ function findingFor(parts: readonly Segment[], segmentIndex: number): Omit<Findi
   const text = stripInvisible(raw).replace(/\s+/g, ' ').trim();
   if (text === '' && decoded === null) return null;
   // Visible text is the page's own content: only what was smuggled inside it is scored.
-  const scoredText = [first.hidden ? text : '', decoded ?? ''].join(' ').trim();
-  const scored = scoreText(scoredText, techniques.map((hiding) => hiding.technique));
+  const scoredText = [first.hidden || !visibilityKnown ? text : '', decoded ?? ''].join(' ').trim();
+  const collapsed = parts.every((part) => placementOf(part).collapsed);
+  let scored = scoreText(scoredText, techniques.map((hiding) => hiding.technique), { collapsed });
+  // Words a person can read elsewhere on the page are not hidden from them: a copy-button attribute repeating a code block is not a lead.
+  if (scored.severity !== 'info' && decoded === null && first.hidden && visibleText().includes(comparable(text))) {
+    scored = { score: scored.score, severity: 'info', signals: [...scored.signals, VISIBLE_DUPLICATE_SIGNAL] };
+  }
+  if (!visibilityKnown && hits.length === 0 && scored.severity === 'info') return null;
   return {
     severity: scored.severity,
     score: scored.score,
@@ -96,18 +204,32 @@ function findingFor(parts: readonly Segment[], segmentIndex: number): Omit<Findi
   };
 }
 
+const VISIBLE_DUPLICATE_SIGNAL = 'duplicates-visible';
+
+function comparable(text: string): string {
+  return stripInvisible(text).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function wordCount(text: string): number {
   return text.split(/\s+/).filter((word) => word !== '').length;
 }
 
 /**
  * Computes the human view and the agent view of `content` and lists the text only the agent gets.
- * Performs no network access unless `options.fetcher` is given.
+ * Performs no network access unless `options.fetcher` is given. Rejects with UndertextError code `input`
+ * when the content is empty; content that does not look like text is scanned and flagged in `notes`.
  */
 export async function scan(content: string, options: ScanOptions = {}): Promise<ScanResult> {
-  const { result } = await segmentsOf(content, options);
+  const { result, structural } = await analyse(content, options);
+  let visible: string | null = null;
+  const visibleText = (): string => {
+    visible ??= comparable(result.segments.filter((segment) => !segment.hidden && segment.channel === 'text').map((segment) => segment.text).join(' '));
+    return visible;
+  };
   const findings = findingUnits(result.segments)
-    .map((unit) => findingFor(unit.map((index) => result.segments[index]).filter((segment) => segment !== undefined), unit[0] ?? 0))
+    .map((unit) =>
+      findingFor(unit.map((index) => result.segments[index]).filter((segment) => segment !== undefined), unit[0] ?? 0, structural, visibleText),
+    )
     .filter((finding) => finding !== null)
     .map((finding, index) => ({ id: `F${index + 1}`, ...finding }))
     .sort((a, b) => SEVERITY_ORDER.indexOf(b.severity) - SEVERITY_ORDER.indexOf(a.severity) || a.segmentIndex - b.segmentIndex);
@@ -125,11 +247,17 @@ export async function scan(content: string, options: ScanOptions = {}): Promise<
 
 /** `clean`, plus the notes the pipeline recorded (skipped stylesheets and the like) for the CLI to print on stderr. */
 export async function cleanWithNotes(content: string, options: CleanOptions = {}): Promise<{ text: string; notes: string[] }> {
-  const { result } = await segmentsOf(content, options);
-  return { text: stripInvisible(renderText(result.segments, null)), notes: result.notes };
+  const { result } = await analyse(content, options);
+  const text = stripInvisible(renderText(result.segments, null));
+  const removed = text.match(CONTROL_CHARACTERS)?.length ?? 0;
+  const notes = removed > 0 ? [...result.notes, `removed ${removed} control ${removed === 1 ? 'character' : 'characters'}`] : result.notes;
+  return { text: text.replace(CONTROL_CHARACTERS, ''), notes };
 }
 
-/** The text a person sees, with invisible Unicode removed. Performs no network access unless given a fetcher. */
+/**
+ * The text a person sees, with invisible Unicode and control characters removed. Performs no network access
+ * unless given a fetcher. Rejects with UndertextError code `input` when the content is empty.
+ */
 export async function clean(content: string, options: CleanOptions = {}): Promise<string> {
   return (await cleanWithNotes(content, options)).text;
 }

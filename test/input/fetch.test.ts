@@ -106,7 +106,7 @@ beforeEach(() => {
   requests = [];
 });
 
-const fetcher = createFetcher();
+const fetcher = createFetcher({ allowPrivateNetwork: true });
 
 async function failure(url: string, limits: FetchLimits = LIMITS): Promise<UndertextError> {
   const error: unknown = await fetcher(url, limits).then(
@@ -155,7 +155,7 @@ describe('createFetcher: success', () => {
 
 describe('createFetcher: charset', () => {
   test('decodes the body with the charset the Content-Type declares', async () => {
-    const resource = await createFetcher()(`${origin}/utf16`, LIMITS);
+    const resource = await createFetcher({ allowPrivateNetwork: true })(`${origin}/utf16`, LIMITS);
     expect(resource.body).toBe('<p>héllo</p>');
   });
 });

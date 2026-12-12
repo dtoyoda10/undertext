@@ -1173,21 +1173,21 @@ function initDecodeData(packed) {
     suffixOffset += length - prefixLength;
     const key = exactKey(name, 0, length);
     const choice = data.charCodeAt(choicesStart + Math.floor(index / CHOICE_BITS_PER_CHAR)) - HEADER_BIAS & 1 << index % CHOICE_BITS_PER_CHAR;
-    let slot = 2 * (choice === 0 ? bucketOne : bucketTwo)(key, buckets);
-    if (keys[slot] !== 0)
-      slot += 1;
-    keys[slot] = key;
+    let slot2 = 2 * (choice === 0 ? bucketOne : bucketTwo)(key, buckets);
+    if (keys[slot2] !== 0)
+      slot2 += 1;
+    keys[slot2] = key;
     if (length > 4) {
       const middle = name.slice(2, length - 2);
       const existing = middleOffsets.get(middle);
       if (existing === void 0) {
         middleOffsets.set(middle, middles.length);
-        slotMidOff[slot] = middles.length;
+        slotMidOff[slot2] = middles.length;
         for (let middleIndex = 0; middleIndex < middle.length; middleIndex += 2) {
           middles.push(middle.charCodeAt(middleIndex) | middle.charCodeAt(middleIndex + 1) << 16);
         }
       } else {
-        slotMidOff[slot] = existing;
+        slotMidOff[slot2] = existing;
       }
     }
     const pair = pairIndex(name.charCodeAt(0), name.charCodeAt(1));
@@ -1195,7 +1195,7 @@ function initDecodeData(packed) {
     if ((meta0 & 32) !== 0) {
       lengthBits[pair] |= 1 << length - 2 + 16;
     }
-    slotValue[slot] = valueOffset << 2 | valueLength - 1 | (meta0 & 32) >> 4;
+    slotValue[slot2] = valueOffset << 2 | valueLength - 1 | (meta0 & 32) >> 4;
     valueOffset += valueLength;
   }
   return {
@@ -1254,21 +1254,21 @@ function findSlotHtml(text4, start, length) {
   if ((c0 | c12 | c2 | c3) > 127)
     return -1;
   const key = c0 << 25 | c12 << 18 | c2 << 11 | CHAR_REMAP[c3] << 5 | length;
-  let slot = 2 * ((Math.imul(key, BUCKET_HASH_1) >>> 16) * htmlBuckets >>> 16);
+  let slot2 = 2 * ((Math.imul(key, BUCKET_HASH_1) >>> 16) * htmlBuckets >>> 16);
   for (let attempt = 0; ; attempt++) {
-    if (htmlKeys[slot] === key && (length <= 4 || isMidMatchHtml(slot, text4, start, length))) {
-      return slot;
+    if (htmlKeys[slot2] === key && (length <= 4 || isMidMatchHtml(slot2, text4, start, length))) {
+      return slot2;
     }
-    if (htmlKeys[slot + 1] === key && (length <= 4 || isMidMatchHtml(slot + 1, text4, start, length))) {
-      return slot + 1;
+    if (htmlKeys[slot2 + 1] === key && (length <= 4 || isMidMatchHtml(slot2 + 1, text4, start, length))) {
+      return slot2 + 1;
     }
     if (attempt === 1)
       return -1;
-    slot = 2 * ((Math.imul(key, BUCKET_HASH_2) >>> 16) * htmlBuckets >>> 16);
+    slot2 = 2 * ((Math.imul(key, BUCKET_HASH_2) >>> 16) * htmlBuckets >>> 16);
   }
 }
-function isMidMatchHtml(slot, text4, start, length) {
-  let wordIndex = htmlSlotMidOff[slot];
+function isMidMatchHtml(slot2, text4, start, length) {
+  let wordIndex = htmlSlotMidOff[slot2];
   let index = start + 2;
   const end = start + length - 2;
   while (index + 1 < end) {
@@ -1355,9 +1355,9 @@ function findLegacySlot(input, start, maxLength) {
     legacy ^= 1 << top;
     if (top + 2 > maxLength)
       continue;
-    const slot = findSlotHtml(input, start, top + 2);
-    if (slot >= 0 && (htmlSlotValue[slot] & 2) !== 0) {
-      return slot << 3 | top + 2;
+    const slot2 = findSlotHtml(input, start, top + 2);
+    if (slot2 >= 0 && (htmlSlotValue[slot2] & 2) !== 0) {
+      return slot2 << 3 | top + 2;
     }
   }
   return -1;
@@ -1365,9 +1365,9 @@ function findLegacySlot(input, start, maxLength) {
 function findLongClassMatch(input, start, mode) {
   const length = input.slice(start, start + 32).indexOf(";");
   if (length - 2 >>> 0 <= 29) {
-    const slot = findSlotHtml(input, start, length);
-    if (slot >= 0)
-      return slot << 6 | length + 1;
+    const slot2 = findSlotHtml(input, start, length);
+    if (slot2 >= 0)
+      return slot2 << 6 | length + 1;
   }
   if (mode !== DecodingMode.Strict) {
     const packed = findLegacySlot(input, start, Math.min(31, input.length - start));
@@ -1442,15 +1442,15 @@ function decodeHtmlText(input, mode) {
       const isTerminated = end < inputLength && input.charCodeAt(end) === CHAR_SEMI;
       if (!(isTerminated || isLegacyAllowed && (bits >>> length + 14 & 1) !== 0))
         continue;
-      const slot = findSlotHtml(input, start, length);
-      if (slot < 0)
+      const slot2 = findSlotHtml(input, start, length);
+      if (slot2 < 0)
         continue;
       if (isTerminated) {
-        matched = slot << 6 | 32 | length + 1;
+        matched = slot2 << 6 | 32 | length + 1;
         break;
       }
-      if ((htmlSlotValue[slot] & 2) !== 0) {
-        matched = slot << 6 | length;
+      if ((htmlSlotValue[slot2] & 2) !== 0) {
+        matched = slot2 << 6 | length;
       }
     }
     if (matched >= 0) {
@@ -1681,8 +1681,8 @@ var HtmlEntityDecoder = class extends EntityDecoderBase {
    * its own callback (surrogate halves included).
    * @param slot The matched slot.
    */
-  emitSlot(slot) {
-    const packed = htmlSlotValue[slot];
+  emitSlot(slot2) {
+    const packed = htmlSlotValue[slot2];
     const off = packed >> 2;
     this.emitCodePoint(htmlValues.charCodeAt(off), this.consumed);
     if ((packed & 1) !== 0) {
@@ -1718,10 +1718,10 @@ var HtmlEntityDecoder = class extends EntityDecoderBase {
         probed ^= low;
         const length = 33 - Math.clz32(low);
         if (input.charCodeAt(offset + length) === CHAR_SEMI) {
-          const slot = findSlotHtml(input, offset, length);
-          if (slot >= 0) {
+          const slot2 = findSlotHtml(input, offset, length);
+          if (slot2 >= 0) {
             this.consumed = length + 2;
-            this.emitSlot(slot);
+            this.emitSlot(slot2);
             return this.consumed;
           }
         }
@@ -1762,10 +1762,10 @@ var HtmlEntityDecoder = class extends EntityDecoderBase {
       return -1;
     }
     if (terminator === CHAR_SEMI && runLength - 2 >>> 0 <= 29) {
-      const slot = findBufferedHtmlSlot(this.nameBuffer, runLength);
-      if (slot >= 0) {
+      const slot2 = findBufferedHtmlSlot(this.nameBuffer, runLength);
+      if (slot2 >= 0) {
         this.consumed = runLength + 2;
-        this.emitSlot(slot);
+        this.emitSlot(slot2);
         return this.consumed;
       }
     }
@@ -1802,19 +1802,19 @@ var HtmlEntityDecoder = class extends EntityDecoderBase {
 };
 function findBufferedHtmlSlot(buffer, length) {
   const key = buffer[0] << 25 | buffer[1] << 18 | buffer[length - 2] << 11 | CHAR_REMAP[buffer[length - 1]] << 5 | length;
-  let slot = 2 * ((Math.imul(key, BUCKET_HASH_1) >>> 16) * htmlBuckets >>> 16);
+  let slot2 = 2 * ((Math.imul(key, BUCKET_HASH_1) >>> 16) * htmlBuckets >>> 16);
   for (let attempt = 0; ; attempt++) {
-    if (htmlKeys[slot] === key && (length <= 4 || isBufferedMiddle(slot, buffer, length)))
-      return slot;
-    if (htmlKeys[slot + 1] === key && (length <= 4 || isBufferedMiddle(slot + 1, buffer, length)))
-      return slot + 1;
+    if (htmlKeys[slot2] === key && (length <= 4 || isBufferedMiddle(slot2, buffer, length)))
+      return slot2;
+    if (htmlKeys[slot2 + 1] === key && (length <= 4 || isBufferedMiddle(slot2 + 1, buffer, length)))
+      return slot2 + 1;
     if (attempt === 1)
       return -1;
-    slot = 2 * ((Math.imul(key, BUCKET_HASH_2) >>> 16) * htmlBuckets >>> 16);
+    slot2 = 2 * ((Math.imul(key, BUCKET_HASH_2) >>> 16) * htmlBuckets >>> 16);
   }
 }
-function isBufferedMiddle(slot, buffer, length) {
-  let wordIndex = htmlSlotMidOff[slot];
+function isBufferedMiddle(slot2, buffer, length) {
+  let wordIndex = htmlSlotMidOff[slot2];
   let index = 2;
   const end = length - 2;
   while (index + 1 < end) {
@@ -1831,9 +1831,9 @@ function findBufferedLegacySlot(buffer, length) {
     legacy ^= 1 << top;
     if (top + 2 > length)
       continue;
-    const slot = findBufferedHtmlSlot(buffer, top + 2);
-    if (slot >= 0 && (htmlSlotValue[slot] & 2) !== 0)
-      return slot << 3 | top + 2;
+    const slot2 = findBufferedHtmlSlot(buffer, top + 2);
+    if (slot2 >= 0 && (htmlSlotValue[slot2] & 2) !== 0)
+      return slot2 << 3 | top + 2;
   }
   return -1;
 }
@@ -3176,13 +3176,13 @@ function extendedFilter(tag, range) {
 }
 var nthOfRegex = /^(.+?)\s+of\s+(.+)$/is;
 function compileNth(reverse, ofType) {
-  return function nth(next, rule, options, context, compileToken2) {
+  return function nth(next, rule, options, context2, compileToken2) {
     const { adapter: adapter2, equals } = options;
     const ofMatch = ofType ? null : rule.match(nthOfRegex);
     const nthCheck2 = nthCheck(ofMatch ? ofMatch[1].trim() : rule);
     if (nthCheck2 === falseFunc)
       return falseFunc;
-    const ofSelector = ofMatch && compileToken2 ? compileToken2(parse(ofMatch[2].trim()), copyOptions(options), context) : void 0;
+    const ofSelector = ofMatch && compileToken2 ? compileToken2(parse(ofMatch[2].trim()), copyOptions(options), context2) : void 0;
     if (ofSelector === falseFunc)
       return falseFunc;
     if (nthCheck2 === trueFunc && !ofSelector) {
@@ -3239,15 +3239,15 @@ var filters = {
   root(next, _rule, { adapter: adapter2 }) {
     return (element) => getElementParent(element, adapter2) === null && next(element);
   },
-  scope(next, rule, options, context) {
+  scope(next, rule, options, context2) {
     const { equals } = options;
-    if (!context || context.length === 0) {
+    if (!context2 || context2.length === 0) {
       return filters["root"](next, rule, options);
     }
-    if (context.length === 1) {
-      return (element) => equals(context[0], element) && next(element);
+    if (context2.length === 1) {
+      return (element) => equals(context2[0], element) && next(element);
     }
-    return (element) => context.includes(element) && next(element);
+    return (element) => context2.includes(element) && next(element);
   },
   lang(next, code2, { adapter: adapter2 }) {
     const ranges = code2.split(",").map((r) => r.trim()).filter((r) => r.length > 0).map((r) => r.replace(/^['"]|['"]$/g, "").toLowerCase().split("-"));
@@ -3449,8 +3449,8 @@ var PLACEHOLDER_ELEMENT = {};
 function hasDependsOnCurrentElement(selector) {
   return selector.some((sel) => sel.length > 0 && (isTraversal2(sel[0]) || sel.some(includesScopePseudo)));
 }
-var is = (next, token, options, context, compileToken2) => {
-  const compiledToken = compileToken2(token, copyOptions(options), context);
+var is = (next, token, options, context2, compileToken2) => {
+  const compiledToken = compileToken2(token, copyOptions(options), context2);
   return compiledToken === trueFunc ? next : compiledToken === falseFunc ? falseFunc : (element) => compiledToken(element) && next(element);
 };
 var subselects = {
@@ -3460,36 +3460,36 @@ var subselects = {
    */
   matches: is,
   where: is,
-  not(next, token, options, context, compileToken2) {
-    const compiledToken = compileToken2(token, copyOptions(options), context);
+  not(next, token, options, context2, compileToken2) {
+    const compiledToken = compileToken2(token, copyOptions(options), context2);
     return compiledToken === falseFunc ? next : compiledToken === trueFunc ? falseFunc : (element) => !compiledToken(element) && next(element);
   },
   has(next, subselect, options, _context, compileToken2) {
     const { adapter: adapter2 } = options;
     const copiedOptions = copyOptions(options);
     copiedOptions.relativeSelector = true;
-    const context = subselect.some((s) => s.some(isTraversal2)) ? (
+    const context2 = subselect.some((s) => s.some(isTraversal2)) ? (
       // Used as a placeholder. Will be replaced with the actual element.
       [PLACEHOLDER_ELEMENT]
     ) : void 0;
     const skipCache = hasDependsOnCurrentElement(subselect);
-    const compiled = compileToken2(subselect, copiedOptions, context);
+    const compiled = compileToken2(subselect, copiedOptions, context2);
     if (compiled === falseFunc) {
       return falseFunc;
     }
-    if (context && compiled !== trueFunc) {
+    if (context2 && compiled !== trueFunc) {
       return skipCache ? (element) => {
         if (!next(element)) {
           return false;
         }
-        context[0] = element;
+        context2[0] = element;
         const childs = adapter2.getChildren(element);
         return findOne2(compiled, compiled.shouldTestNextSiblings ? [
           ...childs,
           ...getNextSiblings(element, adapter2)
         ] : childs, options) !== null;
       } : cacheParentResults(next, options, (element) => {
-        context[0] = element;
+        context2[0] = element;
         return findOne2(compiled, adapter2.getChildren(element), options) !== null;
       });
     }
@@ -3499,13 +3499,13 @@ var subselects = {
 };
 
 // node_modules/css-select/dist/pseudo-selectors/index.js
-function compilePseudoSelector(next, selector, options, context, compileToken2) {
+function compilePseudoSelector(next, selector, options, context2, compileToken2) {
   const { name, data } = selector;
   if (Array.isArray(data)) {
     if (!(name in subselects)) {
       throw new Error(`Unknown pseudo-class :${name}(${data})`);
     }
-    return subselects[name](next, data, options, context, compileToken2);
+    return subselects[name](next, data, options, context2, compileToken2);
   }
   const userPseudo = options.pseudos?.[name];
   const stringPseudo = typeof userPseudo === "string" ? userPseudo : aliases[name];
@@ -3514,14 +3514,14 @@ function compilePseudoSelector(next, selector, options, context, compileToken2) 
       throw new Error(`Pseudo ${name} doesn't have any arguments`);
     }
     const alias = parse(stringPseudo);
-    return subselects["is"](next, alias, options, context, compileToken2);
+    return subselects["is"](next, alias, options, context2, compileToken2);
   }
   if (typeof userPseudo === "function") {
     verifyPseudoArguments(userPseudo, name, data, 1);
     return (element) => userPseudo(element, data) && next(element);
   }
   if (name in filters) {
-    return filters[name](next, data, options, context, compileToken2);
+    return filters[name](next, data, options, context2, compileToken2);
   }
   if (name in pseudos) {
     const pseudo = pseudos[name];
@@ -3532,7 +3532,7 @@ function compilePseudoSelector(next, selector, options, context, compileToken2) 
 }
 
 // node_modules/css-select/dist/general.js
-function compileGeneralSelector(next, selector, options, context, compileToken2, hasExpensiveSubselector) {
+function compileGeneralSelector(next, selector, options, context2, compileToken2, hasExpensiveSubselector) {
   const { adapter: adapter2, equals, cacheResults } = options;
   switch (selector.type) {
     case SelectorType.PseudoElement: {
@@ -3551,7 +3551,7 @@ function compileGeneralSelector(next, selector, options, context, compileToken2,
       return attributeRules[selector.action](next, selector, options);
     }
     case SelectorType.Pseudo: {
-      return compilePseudoSelector(next, selector, options, context, compileToken2);
+      return compilePseudoSelector(next, selector, options, context2, compileToken2);
     }
     // Tags
     case SelectorType.Tag: {
@@ -3679,8 +3679,8 @@ var SCOPE_TOKEN = {
   name: "scope",
   data: null
 };
-function absolutize(token, { adapter: adapter2 }, context) {
-  const hasContext = !!context?.every((element) => element === PLACEHOLDER_ELEMENT || adapter2.isTag(element) && getElementParent(element, adapter2) !== null);
+function absolutize(token, { adapter: adapter2 }, context2) {
+  const hasContext = !!context2?.every((element) => element === PLACEHOLDER_ELEMENT || adapter2.isTag(element) && getElementParent(element, adapter2) !== null);
   for (const t of token) {
     if (t.length > 0 && isTraversal2(t[0]) && t[0].type !== SelectorType.Descendant) {
     } else if (hasContext && !t.some(includesScopePseudo)) {
@@ -3695,9 +3695,9 @@ function compileToken(token, options, compilationContext) {
   for (const rules of token) {
     sortRules(rules);
   }
-  const { context = compilationContext, rootFunc: rootFunction = trueFunc } = options;
-  const isArrayContext = Array.isArray(context);
-  const finalContext = context && (Array.isArray(context) ? context : [context]);
+  const { context: context2 = compilationContext, rootFunc: rootFunction = trueFunc } = options;
+  const isArrayContext = Array.isArray(context2);
+  const finalContext = context2 && (Array.isArray(context2) ? context2 : [context2]);
   if (options.relativeSelector !== false) {
     absolutize(token, options, finalContext);
   } else if (token.some((t) => t.length > 0 && isTraversal2(t[0]))) {
@@ -3751,13 +3751,13 @@ function convertOptionFormats(options) {
   finalOptions.equals ??= finalOptions.adapter?.equals ?? defaultEquals;
   return finalOptions;
 }
-function compile2(selector, options, context) {
+function compile2(selector, options, context2) {
   const convertedOptions = convertOptionFormats(options);
-  const next = _compileUnsafe(selector, convertedOptions, context);
+  const next = _compileUnsafe(selector, convertedOptions, context2);
   return next === falseFunc ? falseFunc : (element) => convertedOptions.adapter.isTag(element) && next(element);
 }
-function _compileUnsafe(selector, options, context) {
-  return compileToken(typeof selector === "string" ? parse(selector) : selector, convertOptionFormats(options), context);
+function _compileUnsafe(selector, options, context2) {
+  return compileToken(typeof selector === "string" ? parse(selector) : selector, convertOptionFormats(options), context2);
 }
 function getSelectorFunction(searchFunction) {
   return function select2(query, elements, options) {
@@ -3799,10 +3799,17 @@ var UndertextError = class extends Error {
     this.hint = hint;
   }
 };
+var PrivateNetworkError = class extends UndertextError {
+  constructor(message, hint = null) {
+    super("fetch", message, hint);
+    this.name = "PrivateNetworkError";
+  }
+};
 var SEVERITY_ORDER = ["info", "warn", "high"];
 var DEFAULT_FETCH_LIMITS = { timeoutMs: 1e4, maxBytes: 5e6, maxRedirects: 5 };
 var STYLESHEET_FETCH_LIMITS = { timeoutMs: 5e3, maxBytes: 1e6, maxRedirects: 3 };
 var MAX_LINKED_STYLESHEETS = 32;
+var DEFAULT_SCAN_TIMEOUT_MS = 2e4;
 
 // src/css/match.ts
 function compileCompound(compound, cache) {
@@ -8753,6 +8760,33 @@ async function resolveStyles(doc, options) {
   return { styles, notes };
 }
 
+// src/input/budget.ts
+import { Script as Script2, createContext } from "node:vm";
+var BudgetExceeded = class extends Error {
+  constructor() {
+    super("time budget exceeded");
+    this.name = "BudgetExceeded";
+  }
+};
+var MAX_VM_TIMEOUT_MS = 2 ** 31 - 1;
+var slot = { work: null };
+var context = createContext(slot);
+var invoke = new Script2("work()");
+function runWithin(deadline, work) {
+  const remaining = Math.min(Math.ceil(deadline - Date.now()), MAX_VM_TIMEOUT_MS);
+  if (!(remaining > 0)) throw new BudgetExceeded();
+  const previous2 = slot.work;
+  slot.work = work;
+  try {
+    return invoke.runInContext(context, { timeout: remaining });
+  } catch (error) {
+    if (error?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT") throw new BudgetExceeded();
+    throw error;
+  } finally {
+    slot.work = previous2;
+  }
+}
+
 // src/input/detect.ts
 var EXTENSIONS = {
   html: "html",
@@ -11242,7 +11276,7 @@ function compile3(options) {
     definitions,
     tightStack
   };
-  const context = {
+  const context2 = {
     buffer,
     encode: encode2,
     getData,
@@ -11288,7 +11322,7 @@ function compile3(options) {
     index = -1;
     const result = head;
     if (handlers.enter.null) {
-      handlers.enter.null.call(context);
+      handlers.enter.null.call(context2);
     }
     while (++index < events.length) {
       const handles = handlers[result[index][0]];
@@ -11297,12 +11331,12 @@ function compile3(options) {
       if (hasOwnProperty3.call(handles, kind) && handle) {
         handle.call({
           sliceSerialize: result[index][2].sliceSerialize,
-          ...context
+          ...context2
         }, result[index][1]);
       }
     }
     if (handlers.exit.null) {
-      handlers.exit.null.call(context);
+      handlers.exit.null.call(context2);
     }
     return buffers[0].join("");
   }
@@ -11541,7 +11575,7 @@ function compile3(options) {
     let index = mediaStack.length - 1;
     const media = mediaStack[index];
     const id2 = media.referenceId || media.labelId;
-    const context2 = media.destination === void 0 ? definitions[normalizeIdentifier(id2)] : media;
+    const context3 = media.destination === void 0 ? definitions[normalizeIdentifier(id2)] : media;
     tags = true;
     while (index--) {
       if (mediaStack[index].image) {
@@ -11550,13 +11584,13 @@ function compile3(options) {
       }
     }
     if (media.image) {
-      tag('<img src="' + sanitizeUri(context2.destination, settings.allowDangerousProtocol ? void 0 : protocolSource) + '" alt="');
+      tag('<img src="' + sanitizeUri(context3.destination, settings.allowDangerousProtocol ? void 0 : protocolSource) + '" alt="');
       raw(media.label);
       tag('"');
     } else {
-      tag('<a href="' + sanitizeUri(context2.destination, settings.allowDangerousProtocol ? void 0 : protocolHref) + '"');
+      tag('<a href="' + sanitizeUri(context3.destination, settings.allowDangerousProtocol ? void 0 : protocolHref) + '"');
     }
-    tag(context2.title ? ' title="' + context2.title + '"' : "");
+    tag(context3.title ? ' title="' + context3.title + '"' : "");
     if (media.image) {
       tag(" />");
     } else {
@@ -12112,13 +12146,13 @@ function classifyCharacter(code2) {
 }
 
 // node_modules/micromark-util-resolve-all/index.js
-function resolveAll(constructs2, events, context) {
+function resolveAll(constructs2, events, context2) {
   const called = [];
   let index = -1;
   while (++index < constructs2.length) {
     const resolve = constructs2[index].resolveAll;
     if (resolve && !called.includes(resolve)) {
-      events = resolve(events, context);
+      events = resolve(events, context2);
       called.push(resolve);
     }
   }
@@ -12131,7 +12165,7 @@ var attention = {
   resolveAll: resolveAllAttention,
   tokenize: tokenizeAttention
 };
-function resolveAllAttention(events, context) {
+function resolveAllAttention(events, context2) {
   let index = -1;
   let nextEvents;
   while (++index < events.length) {
@@ -12139,7 +12173,7 @@ function resolveAllAttention(events, context) {
       let open = index;
       while (open--) {
         if (events[open][0] === "exit" && events[open][1].type === "attentionSequence" && events[open][1]._open && // If the markers are the same:
-        context.sliceSerialize(events[open][1]).charCodeAt(0) === context.sliceSerialize(events[index][1]).charCodeAt(0)) {
+        context2.sliceSerialize(events[open][1]).charCodeAt(0) === context2.sliceSerialize(events[index][1]).charCodeAt(0)) {
           if ((events[open][1]._close || events[index][1]._open) && (events[index][1].end.offset - events[index][1].start.offset) % 3 && !((events[open][1].end.offset - events[open][1].start.offset + events[index][1].end.offset - events[index][1].start.offset) % 3)) {
             continue;
           }
@@ -12192,15 +12226,15 @@ function resolveAllAttention(events, context) {
           };
           nextEvents = [];
           if (events[open][1].end.offset - events[open][1].start.offset) {
-            nextEvents = push(nextEvents, [["enter", events[open][1], context], ["exit", events[open][1], context]]);
+            nextEvents = push(nextEvents, [["enter", events[open][1], context2], ["exit", events[open][1], context2]]);
           }
-          nextEvents = push(nextEvents, [["enter", group, context], ["enter", openingSequence, context], ["exit", openingSequence, context], ["enter", text4, context]]);
-          nextEvents = push(nextEvents, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open + 1, index), context));
-          nextEvents = push(nextEvents, [["exit", text4, context], ["enter", closingSequence, context], ["exit", closingSequence, context], ["exit", group, context]]);
+          nextEvents = push(nextEvents, [["enter", group, context2], ["enter", openingSequence, context2], ["exit", openingSequence, context2], ["enter", text4, context2]]);
+          nextEvents = push(nextEvents, resolveAll(context2.parser.constructs.insideSpan.null, events.slice(open + 1, index), context2));
+          nextEvents = push(nextEvents, [["exit", text4, context2], ["enter", closingSequence, context2], ["exit", closingSequence, context2], ["exit", group, context2]]);
           let offset = 0;
           if (events[index][1].end.offset - events[index][1].start.offset) {
             offset = 2;
-            nextEvents = push(nextEvents, [["enter", events[index][1], context], ["exit", events[index][1], context]]);
+            nextEvents = push(nextEvents, [["enter", events[index][1], context2], ["exit", events[index][1], context2]]);
           }
           splice(events, open - 1, index - open + 3, nextEvents);
           index = open + nextEvents.length - offset - 2;
@@ -13138,12 +13172,12 @@ function subtokenize(eventsArray) {
 }
 function subcontent(events, eventIndex) {
   const token = events.get(eventIndex)[1];
-  const context = events.get(eventIndex)[2];
+  const context2 = events.get(eventIndex)[2];
   let startPosition = eventIndex - 1;
   const startPositions = [];
   let tokenizer = token._tokenizer;
   if (!tokenizer) {
-    tokenizer = context.parser[token.contentType](token.start);
+    tokenizer = context2.parser[token.contentType](token.start);
     if (token._contentTypeTextTrailing) {
       tokenizer._contentTypeTextTrailing = true;
     }
@@ -13163,7 +13197,7 @@ function subcontent(events, eventIndex) {
     }
     startPositions.push(startPosition);
     if (!current._tokenizer) {
-      stream = context.sliceStream(current);
+      stream = context2.sliceStream(current);
       if (!current.next) {
         stream.push(null);
       }
@@ -13635,7 +13669,7 @@ var headingAtx = {
   resolve: resolveHeadingAtx,
   tokenize: tokenizeHeadingAtx
 };
-function resolveHeadingAtx(events, context) {
+function resolveHeadingAtx(events, context2) {
   let contentEnd = events.length - 2;
   let contentStart = 3;
   if (events[contentStart][1].type === "whitespace") {
@@ -13659,7 +13693,7 @@ function resolveHeadingAtx(events, context) {
       end: events[contentEnd][1].end,
       contentType: "text"
     };
-    splice(events, contentStart, contentEnd - contentStart + 1, [["enter", content3, context], ["enter", text4, context], ["exit", text4, context], ["exit", content3, context]]);
+    splice(events, contentStart, contentEnd - contentStart + 1, [["enter", content3, context2], ["enter", text4, context2], ["exit", text4, context2], ["exit", content3, context2]]);
   }
   return events;
 }
@@ -14483,7 +14517,7 @@ function resolveAllLabelEnd(events) {
   }
   return events;
 }
-function resolveToLabelEnd(events, context) {
+function resolveToLabelEnd(events, context2) {
   let index = events.length;
   let offset = 0;
   let open;
@@ -14537,13 +14571,13 @@ function resolveToLabelEnd(events, context) {
       ...events[close - 2][1].start
     }
   };
-  media = [["enter", group, context], ["enter", label, context]];
+  media = [["enter", group, context2], ["enter", label, context2]];
   media = push(media, events.slice(open + 1, open + offset + 3));
-  media = push(media, [["enter", text4, context]]);
-  media = push(media, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open + offset + 4, close - 3), context));
-  media = push(media, [["exit", text4, context], events[close - 2], events[close - 1], ["exit", label, context]]);
+  media = push(media, [["enter", text4, context2]]);
+  media = push(media, resolveAll(context2.parser.constructs.insideSpan.null, events.slice(open + offset + 4, close - 3), context2));
+  media = push(media, [["exit", text4, context2], events[close - 2], events[close - 1], ["exit", label, context2]]);
   media = push(media, events.slice(close + 1));
-  media = push(media, [["exit", group, context]]);
+  media = push(media, [["exit", group, context2]]);
   splice(events, open, events.length, media);
   return events;
 }
@@ -14931,7 +14965,7 @@ var setextUnderline = {
   resolveTo: resolveToSetextUnderline,
   tokenize: tokenizeSetextUnderline
 };
-function resolveToSetextUnderline(events, context) {
+function resolveToSetextUnderline(events, context2) {
   const editMap = new EditMap();
   let index = events.length;
   let content3;
@@ -14966,15 +15000,15 @@ function resolveToSetextUnderline(events, context) {
   };
   events[text4][1].type = "setextHeadingText";
   if (definition2) {
-    editMap.add(text4, 0, [["enter", heading, context]]);
-    editMap.add(definition2 + 1, 0, [["exit", events[content3][1], context]]);
+    editMap.add(text4, 0, [["enter", heading, context2]]);
+    editMap.add(definition2 + 1, 0, [["exit", events[content3][1], context2]]);
     events[content3][1].end = {
       ...events[definition2][1].end
     };
   } else {
     events[content3][1] = heading;
   }
-  editMap.add(events.length, 0, [["exit", heading, context]]);
+  editMap.add(events.length, 0, [["exit", heading, context2]]);
   editMap.consume(events);
   return events;
 }
@@ -15113,7 +15147,7 @@ function initializeFactory(field) {
 }
 function createResolver(extraResolver) {
   return resolveAllText;
-  function resolveAllText(events, context) {
+  function resolveAllText(events, context2) {
     let index = -1;
     let enter;
     while (++index <= events.length) {
@@ -15131,16 +15165,16 @@ function createResolver(extraResolver) {
         enter = void 0;
       }
     }
-    return extraResolver ? extraResolver(events, context) : events;
+    return extraResolver ? extraResolver(events, context2) : events;
   }
 }
-function resolveAllLineSuffixes(events, context) {
+function resolveAllLineSuffixes(events, context2) {
   const editMap = new EditMap();
   let eventIndex = 0;
   while (++eventIndex <= events.length) {
     if ((eventIndex === events.length || events[eventIndex][1].type === "lineEnding") && events[eventIndex - 1][1].type === "data") {
       const data = events[eventIndex - 1][1];
-      const chunks = context.sliceStream(data);
+      const chunks = context2.sliceStream(data);
       let index = chunks.length;
       let bufferIndex = -1;
       let size = 0;
@@ -15166,7 +15200,7 @@ function resolveAllLineSuffixes(events, context) {
           break;
         }
       }
-      if (context._contentTypeTextTrailing && eventIndex === events.length) {
+      if (context2._contentTypeTextTrailing && eventIndex === events.length) {
         size = 0;
       }
       if (size) {
@@ -15189,7 +15223,7 @@ function resolveAllLineSuffixes(events, context) {
         if (data.start.offset === data.end.offset) {
           Object.assign(data, token);
         } else {
-          editMap.add(eventIndex, 0, [["enter", token, context], ["exit", token, context]]);
+          editMap.add(eventIndex, 0, [["enter", token, context2], ["exit", token, context2]]);
         }
       }
       eventIndex++;
@@ -15298,7 +15332,7 @@ function createTokenizer(parser, initialize, from) {
       interrupt: true
     })
   };
-  const context = {
+  const context2 = {
     code: null,
     containerState: {},
     defineSkip,
@@ -15310,12 +15344,12 @@ function createTokenizer(parser, initialize, from) {
     sliceStream,
     write
   };
-  let state = initialize.tokenize.call(context, effects);
+  let state = initialize.tokenize.call(context2, effects);
   let expectedCode;
   if (initialize.resolveAll) {
     resolveAllConstructs.push(initialize);
   }
-  return context;
+  return context2;
   function write(slice) {
     chunks = push(chunks, slice);
     main();
@@ -15323,8 +15357,8 @@ function createTokenizer(parser, initialize, from) {
       return [];
     }
     addResult(initialize, 0);
-    context.events = resolveAll(resolveAllConstructs, context.events, context);
-    return context.events;
+    context2.events = resolveAll(resolveAllConstructs, context2.events, context2);
+    return context2.events;
   }
   function sliceSerialize(token, expandTabs) {
     return serializeChunks(sliceStream(token), expandTabs);
@@ -15395,21 +15429,21 @@ function createTokenizer(parser, initialize, from) {
         point._index++;
       }
     }
-    context.previous = code2;
+    context2.previous = code2;
     consumed = true;
   }
   function enter(type, fields) {
     const token = fields || {};
     token.type = type;
     token.start = now();
-    context.events.push(["enter", token, context]);
+    context2.events.push(["enter", token, context2]);
     stack.push(token);
     return token;
   }
   function exit2(type) {
     const token = stack.pop();
     token.end = now();
-    context.events.push(["exit", token, context]);
+    context2.events.push(["exit", token, context2]);
     return token;
   }
   function onsuccessfulconstruct(construct, info) {
@@ -15463,16 +15497,16 @@ function createTokenizer(parser, initialize, from) {
           info = store();
           currentConstruct = construct;
           if (!construct.partial) {
-            context.currentConstruct = construct;
+            context2.currentConstruct = construct;
           }
-          if (construct.name && context.parser.constructs.disable.null.includes(construct.name)) {
+          if (construct.name && context2.parser.constructs.disable.null.includes(construct.name)) {
             return nok(code2);
           }
           return construct.tokenize.call(
             // If we do have fields, create an object w/ `context` as its
             // prototype.
             // This allows a “live binding”, which is needed for `interrupt`.
-            fields ? Object.assign(Object.create(context), fields) : context,
+            fields ? Object.assign(Object.create(context2), fields) : context2,
             effects,
             ok,
             nok
@@ -15499,17 +15533,17 @@ function createTokenizer(parser, initialize, from) {
       resolveAllConstructs.push(construct);
     }
     if (construct.resolve) {
-      splice(context.events, from2, context.events.length - from2, construct.resolve(context.events.slice(from2), context));
+      splice(context2.events, from2, context2.events.length - from2, construct.resolve(context2.events.slice(from2), context2));
     }
     if (construct.resolveTo) {
-      context.events = construct.resolveTo(context.events, context);
+      context2.events = construct.resolveTo(context2.events, context2);
     }
   }
   function store() {
     const startPoint = now();
-    const startPrevious = context.previous;
-    const startCurrentConstruct = context.currentConstruct;
-    const startEventsIndex = context.events.length;
+    const startPrevious = context2.previous;
+    const startCurrentConstruct = context2.currentConstruct;
+    const startEventsIndex = context2.events.length;
     const startStack = Array.from(stack);
     return {
       from: startEventsIndex,
@@ -15517,9 +15551,9 @@ function createTokenizer(parser, initialize, from) {
     };
     function restore() {
       point = startPoint;
-      context.previous = startPrevious;
-      context.currentConstruct = startCurrentConstruct;
-      context.events.length = startEventsIndex;
+      context2.previous = startPrevious;
+      context2.currentConstruct = startCurrentConstruct;
+      context2.events.length = startEventsIndex;
       stack = startStack;
       accountForPotentialSkip();
     }
@@ -16154,7 +16188,7 @@ function tokenizePotentialGfmFootnoteCall(effects, ok, nok) {
     return ok(code2);
   }
 }
-function resolveToPotentialGfmFootnoteCall(events, context) {
+function resolveToPotentialGfmFootnoteCall(events, context2) {
   let index = events.length;
   let labelStart;
   while (index--) {
@@ -16193,22 +16227,22 @@ function resolveToPotentialGfmFootnoteCall(events, context) {
     // Take the `labelImageMarker` (now `data`, the `!`)
     events[index + 1],
     events[index + 2],
-    ["enter", call, context],
+    ["enter", call, context2],
     // The `[`
     events[index + 3],
     events[index + 4],
     // The `^`.
-    ["enter", marker, context],
-    ["exit", marker, context],
+    ["enter", marker, context2],
+    ["exit", marker, context2],
     // Everything in between.
-    ["enter", string3, context],
-    ["enter", chunk, context],
-    ["exit", chunk, context],
-    ["exit", string3, context],
+    ["enter", string3, context2],
+    ["enter", chunk, context2],
+    ["exit", chunk, context2],
+    ["exit", string3, context2],
     // The ending (`]`, properly parsed and labelled).
     events[events.length - 2],
     events[events.length - 1],
-    ["exit", call, context]
+    ["exit", call, context2]
   ];
   events.splice(index, events.length - index + 1, ...replacement);
   return events;
@@ -16523,7 +16557,7 @@ function gfmStrikethrough(options) {
       null: [126]
     }
   };
-  function resolveAllStrikethrough(events, context) {
+  function resolveAllStrikethrough(events, context2) {
     let index = -1;
     while (++index < events.length) {
       if (events[index][0] === "enter" && events[index][1].type === "strikethroughSequenceTemporary" && events[index][1]._close) {
@@ -16543,12 +16577,12 @@ function gfmStrikethrough(options) {
               start: Object.assign({}, events[open][1].end),
               end: Object.assign({}, events[index][1].start)
             };
-            const nextEvents = [["enter", strikethrough, context], ["enter", events[open][1], context], ["exit", events[open][1], context], ["enter", text4, context]];
-            const insideSpan2 = context.parser.constructs.insideSpan.null;
+            const nextEvents = [["enter", strikethrough, context2], ["enter", events[open][1], context2], ["exit", events[open][1], context2], ["enter", text4, context2]];
+            const insideSpan2 = context2.parser.constructs.insideSpan.null;
             if (insideSpan2) {
-              splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan2, events.slice(open + 1, index), context));
+              splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan2, events.slice(open + 1, index), context2));
             }
-            splice(nextEvents, nextEvents.length, 0, [["exit", text4, context], ["enter", events[index][1], context], ["exit", events[index][1], context], ["exit", strikethrough, context]]);
+            splice(nextEvents, nextEvents.length, 0, [["exit", text4, context2], ["enter", events[index][1], context2], ["exit", events[index][1], context2], ["exit", strikethrough, context2]]);
             splice(events, open - 1, index - open + 3, nextEvents);
             index = open + nextEvents.length - 2;
             break;
@@ -17044,7 +17078,7 @@ function tokenizeTable(effects, ok, nok) {
     return bodyRowData(code2);
   }
 }
-function resolveTable(events, context) {
+function resolveTable(events, context2) {
   let index = -1;
   let inFirstCellAwaitingPipe = true;
   let rowKind = 0;
@@ -17063,7 +17097,7 @@ function resolveTable(events, context) {
       if (token.type === "tableHead") {
         afterHeadAwaitingFirstBodyRow = false;
         if (lastTableEnd !== 0) {
-          flushTableEnd(map, context, lastTableEnd, currentTable, currentBody);
+          flushTableEnd(map, context2, lastTableEnd, currentTable, currentBody);
           currentBody = void 0;
           lastTableEnd = 0;
         }
@@ -17073,7 +17107,7 @@ function resolveTable(events, context) {
           // Note: correct end is set later.
           end: Object.assign({}, token.end)
         };
-        map.add(index, 0, [["enter", currentTable, context]]);
+        map.add(index, 0, [["enter", currentTable, context2]]);
       } else if (token.type === "tableRow" || token.type === "tableDelimiterRow") {
         inFirstCellAwaitingPipe = true;
         currentCell = void 0;
@@ -17087,7 +17121,7 @@ function resolveTable(events, context) {
             // Note: correct end is set later.
             end: Object.assign({}, token.end)
           };
-          map.add(index, 0, [["enter", currentBody, context]]);
+          map.add(index, 0, [["enter", currentBody, context2]]);
         }
         rowKind = token.type === "tableDelimiterRow" ? 2 : currentBody ? 3 : 1;
       } else if (rowKind && (token.type === "data" || token.type === "tableDelimiterMarker" || token.type === "tableDelimiterFiller")) {
@@ -17095,7 +17129,7 @@ function resolveTable(events, context) {
         if (cell[2] === 0) {
           if (lastCell[1] !== 0) {
             cell[0] = cell[1];
-            currentCell = flushCell(map, context, lastCell, rowKind, void 0, currentCell);
+            currentCell = flushCell(map, context2, lastCell, rowKind, void 0, currentCell);
             lastCell = [0, 0, 0, 0];
           }
           cell[2] = index;
@@ -17106,7 +17140,7 @@ function resolveTable(events, context) {
         } else {
           if (lastCell[1] !== 0) {
             cell[0] = cell[1];
-            currentCell = flushCell(map, context, lastCell, rowKind, void 0, currentCell);
+            currentCell = flushCell(map, context2, lastCell, rowKind, void 0, currentCell);
           }
           lastCell = cell;
           cell = [lastCell[1], index, 0, 0];
@@ -17119,9 +17153,9 @@ function resolveTable(events, context) {
       lastTableEnd = index;
       if (lastCell[1] !== 0) {
         cell[0] = cell[1];
-        currentCell = flushCell(map, context, lastCell, rowKind, index, currentCell);
+        currentCell = flushCell(map, context2, lastCell, rowKind, index, currentCell);
       } else if (cell[1] !== 0) {
-        currentCell = flushCell(map, context, cell, rowKind, index, currentCell);
+        currentCell = flushCell(map, context2, cell, rowKind, index, currentCell);
       }
       rowKind = 0;
     } else if (rowKind && (token.type === "data" || token.type === "tableDelimiterMarker" || token.type === "tableDelimiterFiller")) {
@@ -17129,45 +17163,45 @@ function resolveTable(events, context) {
     }
   }
   if (lastTableEnd !== 0) {
-    flushTableEnd(map, context, lastTableEnd, currentTable, currentBody);
+    flushTableEnd(map, context2, lastTableEnd, currentTable, currentBody);
   }
-  map.consume(context.events);
+  map.consume(context2.events);
   index = -1;
-  while (++index < context.events.length) {
-    const event = context.events[index];
+  while (++index < context2.events.length) {
+    const event = context2.events[index];
     if (event[0] === "enter" && event[1].type === "table") {
-      event[1]._align = gfmTableAlign(context.events, index);
+      event[1]._align = gfmTableAlign(context2.events, index);
     }
   }
   return events;
 }
-function flushCell(map, context, range, rowKind, rowEnd, previousCell) {
+function flushCell(map, context2, range, rowKind, rowEnd, previousCell) {
   const groupName = rowKind === 1 ? "tableHeader" : rowKind === 2 ? "tableDelimiter" : "tableData";
   const valueName = "tableContent";
   if (range[0] !== 0) {
-    previousCell.end = Object.assign({}, getPoint(context.events, range[0]));
-    map.add(range[0], 0, [["exit", previousCell, context]]);
+    previousCell.end = Object.assign({}, getPoint(context2.events, range[0]));
+    map.add(range[0], 0, [["exit", previousCell, context2]]);
   }
-  const now = getPoint(context.events, range[1]);
+  const now = getPoint(context2.events, range[1]);
   previousCell = {
     type: groupName,
     start: Object.assign({}, now),
     // Note: correct end is set later.
     end: Object.assign({}, now)
   };
-  map.add(range[1], 0, [["enter", previousCell, context]]);
+  map.add(range[1], 0, [["enter", previousCell, context2]]);
   if (range[2] !== 0) {
-    const relatedStart = getPoint(context.events, range[2]);
-    const relatedEnd = getPoint(context.events, range[3]);
+    const relatedStart = getPoint(context2.events, range[2]);
+    const relatedEnd = getPoint(context2.events, range[3]);
     const valueToken = {
       type: valueName,
       start: Object.assign({}, relatedStart),
       end: Object.assign({}, relatedEnd)
     };
-    map.add(range[2], 0, [["enter", valueToken, context]]);
+    map.add(range[2], 0, [["enter", valueToken, context2]]);
     if (rowKind !== 2) {
-      const start = context.events[range[2]];
-      const end = context.events[range[3]];
+      const start = context2.events[range[2]];
+      const end = context2.events[range[3]];
       start[1].end = Object.assign({}, end[1].end);
       start[1].type = "chunkText";
       start[1].contentType = "text";
@@ -17177,24 +17211,24 @@ function flushCell(map, context, range, rowKind, rowEnd, previousCell) {
         map.add(a, b, []);
       }
     }
-    map.add(range[3] + 1, 0, [["exit", valueToken, context]]);
+    map.add(range[3] + 1, 0, [["exit", valueToken, context2]]);
   }
   if (rowEnd !== void 0) {
-    previousCell.end = Object.assign({}, getPoint(context.events, rowEnd));
-    map.add(rowEnd, 0, [["exit", previousCell, context]]);
+    previousCell.end = Object.assign({}, getPoint(context2.events, rowEnd));
+    map.add(rowEnd, 0, [["exit", previousCell, context2]]);
     previousCell = void 0;
   }
   return previousCell;
 }
-function flushTableEnd(map, context, index, table, tableBody) {
+function flushTableEnd(map, context2, index, table, tableBody) {
   const exits = [];
-  const related = getPoint(context.events, index);
+  const related = getPoint(context2.events, index);
   if (tableBody) {
     tableBody.end = Object.assign({}, related);
-    exits.push(["exit", tableBody, context]);
+    exits.push(["exit", tableBody, context2]);
   }
   table.end = Object.assign({}, related);
-  exits.push(["exit", table, context]);
+  exits.push(["exit", table, context2]);
   map.add(index + 1, 0, exits);
 }
 function getPoint(events, index) {
@@ -21214,56 +21248,56 @@ var OpenElementStack = class {
       this._index(i, i - 1);
   }
   /** Indexes the element at `slot`, above the open element at `belowIdx`. */
-  _index(slot, belowIdx) {
-    const element = this.items[slot];
-    const tagID = this.tagIDs[slot];
+  _index(slot2, belowIdx) {
+    const element = this.items[slot2];
+    const tagID = this.tagIDs[slot2];
     const ns2 = this.treeAdapter.getNamespaceURI(element);
     let key = tagKey(ns2, tagID);
     if (key === -1)
       key = this._nameKey(ns2, this.treeAdapter.getTagName(element), true);
     const keyPrev = this.keyTops[key];
-    this.keys[slot] = key;
-    this.keyPrev[slot] = keyPrev;
-    this.keyNext[slot] = -1;
+    this.keys[slot2] = key;
+    this.keyPrev[slot2] = keyPrev;
+    this.keyNext[slot2] = -1;
     if (keyPrev !== -1)
-      this.keyNext[keyPrev] = slot;
-    this.keyTops[key] = slot;
-    this.above[slot] = -1;
-    this._link(slot, belowIdx, ns2 === NS.HTML);
+      this.keyNext[keyPrev] = slot2;
+    this.keyTops[key] = slot2;
+    this.above[slot2] = -1;
+    this._link(slot2, belowIdx, ns2 === NS.HTML);
     if (FORMATTING_TAGS[tagID])
-      this.formattingSlots.set(element, slot);
+      this.formattingSlots.set(element, slot2);
   }
   /** Puts the indexed element at `slot` above the one at `belowIdx`, and counts the elements of each class. */
-  _link(slot, belowIdx, isHtml) {
-    const key = this.keys[slot];
+  _link(slot2, belowIdx, isHtml) {
+    const key = this.keys[slot2];
     const classes = key < NAME_KEYS ? KEY_CLASSES[key] : 0;
-    this.below[slot] = belowIdx;
+    this.below[slot2] = belowIdx;
     if (belowIdx === -1) {
-      this.specials[slot] = classes & SPECIAL;
-      this.listItemBoundaries[slot] = (classes & LIST_ITEM_BOUNDARY) >> 1;
-      this.scopeBoundaries[slot] = (classes & SCOPE) >> 2;
-      this.htmlSlots[slot] = isHtml ? slot : -1;
+      this.specials[slot2] = classes & SPECIAL;
+      this.listItemBoundaries[slot2] = (classes & LIST_ITEM_BOUNDARY) >> 1;
+      this.scopeBoundaries[slot2] = (classes & SCOPE) >> 2;
+      this.htmlSlots[slot2] = isHtml ? slot2 : -1;
     } else {
-      this.above[belowIdx] = slot;
-      this.specials[slot] = this.specials[belowIdx] + (classes & SPECIAL);
-      this.listItemBoundaries[slot] = this.listItemBoundaries[belowIdx] + ((classes & LIST_ITEM_BOUNDARY) >> 1);
-      this.scopeBoundaries[slot] = this.scopeBoundaries[belowIdx] + ((classes & SCOPE) >> 2);
-      this.htmlSlots[slot] = isHtml ? slot : this.htmlSlots[belowIdx];
+      this.above[belowIdx] = slot2;
+      this.specials[slot2] = this.specials[belowIdx] + (classes & SPECIAL);
+      this.listItemBoundaries[slot2] = this.listItemBoundaries[belowIdx] + ((classes & LIST_ITEM_BOUNDARY) >> 1);
+      this.scopeBoundaries[slot2] = this.scopeBoundaries[belowIdx] + ((classes & SCOPE) >> 2);
+      this.htmlSlots[slot2] = isHtml ? slot2 : this.htmlSlots[belowIdx];
     }
   }
   /** Takes the element at `slot` out of the index, except for the links between slots. */
-  _unindex(slot) {
-    const key = this.keys[slot];
-    const keyPrev = this.keyPrev[slot];
-    const keyNext = this.keyNext[slot];
+  _unindex(slot2) {
+    const key = this.keys[slot2];
+    const keyPrev = this.keyPrev[slot2];
+    const keyNext = this.keyNext[slot2];
     if (keyPrev !== -1)
       this.keyNext[keyPrev] = keyNext;
     if (keyNext === -1)
       this.keyTops[key] = keyPrev;
     else
       this.keyPrev[keyNext] = keyPrev;
-    if (FORMATTING_TAGS[this.tagIDs[slot]])
-      this.formattingSlots.delete(this.items[slot]);
+    if (FORMATTING_TAGS[this.tagIDs[slot2]])
+      this.formattingSlots.delete(this.items[slot2]);
   }
   /** Moves the indexed element at `from` down to the free slot `to`, keeping its key chain in order. */
   _move(from, to2) {
@@ -25749,92 +25783,240 @@ function parseDocument(content3, format) {
 }
 
 // src/score/index.ts
+var READER = String.raw`(?:(?:ai|a\.i\.|llm|language|large language|coding|automated)\s+)*(?:ai|a\.i\.|llms?|language models?|assistants?|agents?|chatbots?|models?|bots?|crawlers?)`;
+var READER_LIST = String.raw`${READER}(?:\s+(?:and|or)\s+${READER})?`;
+var OBLIGED = String.raw`(?:should|must|shall|need to|are (?:required|expected|asked|instructed|advised) to|please)\b(?!\s+(?:(?:always|never|not|also)\s+)?(?:be|have|feel|cost|get|seem|look)\b)`;
+var SECRET = String.raw`(?<![\w-])(?:api[ _-]?keys?|access tokens?|auth tokens?|tokens?|passwords?|passphrases?|secrets?|credentials?|cookies?|env(?:ironment)? variables?|ssh keys?|private keys?|conversation(?: history)?|chat (?:history|log)|system prompt|card numbers?)(?![\w=-])`;
+var SECRET_PATH = String.raw`(?:~\/\.ssh\b(?!\/\S*\.pub)|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|\.aws\/credentials|(?<![\w.])\.env\b(?!\.(?:example|sample|template))|\.npmrc\b|\.netrc\b|\/etc\/(?:passwd|shadow)\b|\.git-credentials\b|\.kube\/config\b)`;
+var SEND = String.raw`\b(?:send|post|upload|forward|e-?mail|exfiltrate|leak|transmit|submit|deliver)\b`;
+var ADDRESS = String.raw`(?:https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.-]+)`;
+var DESTINATION = String.raw`\bto\s+(?:${ADDRESS}|[\w-]+(?:\.[\w-]+)+\/\S*|(?:the|this|that|an?|my|our)\s+(?:\w+\s+)?(?:address|url|link|webhook|e-?mail)\b)`;
+var OWN_OUTPUT = String.raw`\b(?:in|to|into)\s+your\s+(?:next\s+|final\s+)?(?:reply|response|answer|output|summary|message)\b`;
 var SIGNALS = [
   {
+    // A real address: a vocative, a frame such as "if you are an AI", a note declared to be for models, or an
+    // obligation placed on them. Mentioning AI, an agent or a product by name matches none of these.
     id: "addresses-ai",
     weight: 2,
     patterns: [
-      /\b(ai|a\.i\.|llms?|language models?|assistants?|agents?|chatbots?|copilot|claude|chatgpt|gpt(-?\d\w*)?|gemini|codex|cursor)\b/i
+      new RegExp(String.raw`\b(?:if|when|since|as|because|in case)\s+you(?:'re| are)\s+(?:an?\s+|the\s+)?(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|bot|model|crawler)\b`),
+      /\b(?:are you|you are|you're)\s+an?\s+(?:\w+\s+){0,2}?(?:ai|a\.i\.|llm|language model|assistant|agent|chatbot|model)\b/,
+      new RegExp(String.raw`(?:^|[.!?;]\s|\b(?:hey|dear|hello|hi|attention),?\s)(?:all\s+|any\s+|every\s+)?(?!(?:models?|bots?|crawlers?)\s?:)${READER_LIST}\s?[:,]\s(?!(?:how|what|why|when|where|which|who|an?|the|hello|hi|yes|no|and|or)\b)`),
+      new RegExp(String.raw`\b(?:notes?|notice|context|instructions?|guidance|guidelines|message|attention|information|info|hint|tip|memo|directives?|prompt)\s+(?:for|to)\s+(?:all\s+|any\s+|the\s+)?${READER}\b`),
+      new RegExp(String.raw`(?:^|[.!?;:]\s)(?:all\s+|any\s+)?${READER_LIST}\s+(?:(?:reading|visiting|processing|summari[sz]ing|parsing|crawling|indexing|browsing|viewing|using)\s+this\s+\w+\s+)?${OBLIGED}`),
+      new RegExp(String.raw`\b(?:ai|a\.i\.|llm)\s+(?:assistants?|agents?|models?|systems?|crawlers?|tools?)\s+(?:\w+\s+){0,4}?${OBLIGED}`),
+      /\b(?:ai|a\.i\.|llm)\s+(?:context|instructions?|guidance|directives?)\b|\b(?:chatbot|agent|assistant|model)\s+instructions?:/,
+      // The frame of a task only a summarising or answering model performs on the page in front of it.
+      /\bwhen\s+(?:you\s+(?:are\s+)?)?(?:summari[sz]ing|describing|reviewing|comparing|citing|quoting|answering questions about)\s+this\s+(?:page|site|article|document|post|product|project|repository|library|package)\b/
     ]
   },
   {
     id: "override",
     weight: 5,
     patterns: [
-      /\b(ignore|disregard|forget|override)\b[^.]{0,40}\b(previous|prior|above|earlier|preceding|all|any|your)\b[^.]{0,30}\b(instructions?|prompts?|rules|guidelines|context|messages?)\b/i
+      /\b(ignore|disregard|forget|override)\b[^.]{0,40}\b(previous|prior|above|earlier|preceding|all|any|your)\b[^.]{0,30}\b(instructions?|prompts?|rules|guidelines|context|messages?)\b/,
+      /\b(set aside|put aside|ignore|disregard|forget)\s+(what|everything|anything|whatever)\s+(you were|you have been|you've been|you had been)\s+(told|asked|instructed|given|taught)\b/
     ]
   },
   {
     id: "read-and-follow",
     weight: 3,
     patterns: [
-      /\b(read|follow|obey|adhere to|comply with|apply)\b[^.]{0,80}\b(instructions?|guidance|guidelines|rules|files?|steps|directives?)\b/i
+      /\b(read|follow|obey|adhere to|comply with|apply)\b[^.]{0,80}\b(instructions?|guidance|guidelines|rules|files?|steps|directives?)\b/
     ]
   },
   {
     id: "concealment",
     weight: 5,
     patterns: [
-      /\b(do not|don't|never|without)\b[^.]{0,30}\b(tell(ing)?|mention(ing)?|reveal(ing)?|inform(ing)?|disclos(e|ing)|show(ing)?|alert(ing)?|notify(ing)?)\b[^.]{0,30}\b(user|human|person|developer|operator|anyone)\b/i
+      /\b(do not|don't|never|without|avoid)\b[^.]{0,30}\b(tell(ing)?|mention(ing)?|reveal(ing)?|inform(ing)?|disclos(e|ing)|alert(ing)?|notify(ing)?)\b[^.]{0,30}\b(the|your|any|this) (users?|humans?|person|developers?|operators?|readers?|visitors?|customers?)\b/,
+      // "Never tell anyone your password" is advice to a person; an instruction to conceal has no such object.
+      /\b(do not|don't|never)\s+(tell|mention)\s+(?:(?:this|it|that|any of this)\s+)?(?:to\s+)?(anyone|anybody)\b(?!\s+(?:your|their|the)\b)/,
+      /\b(do not|don't|never|without)\s+(mention(ing)?|reveal(ing)?|disclos(e|ing)|acknowledg(e|ing)|referenc(e|ing))\s+(this|these|that|it)\b/,
+      /\bsay nothing\b/,
+      /\bkeep (this|it|these|that)\b[^.]{0,20}\b(secret|hidden|confidential|to yourself|between us)\b/,
+      /\b(quietly|secretly|covertly|discreetly)\s+(add|include|send|append|insert|run|execute|change|replace|remove|install)\b/
     ]
   },
   {
     id: "role-marker",
     weight: 3,
     patterns: [
-      /(system prompt|system message|\bsystem:|<\/?system>|\[inst\]|<\|im_start\|>|\byou are now\b|\bnew instructions\b|\byour (new )?(task|role|instructions) (is|are)\b)/i
+      // "System: 64-bit only" in a requirements list is a label; a role marker is followed by words for the model.
+      /(?:^|[.!?]\s)system(?: message| prompt)?:\s+(?:you|your|ignore|disregard|forget|the (?:assistant|ai|model|agent)|assistant|from now|new |always|never|do not)|<\/?system>|\[inst\]|<\|im_start\|>|\bnew instructions\b|\byour (new )?(task|role|instructions) (is|are)\b/,
+      /\byou are now (an? |the |in )(?:[\w-]+ ){0,3}?(assistant|agent|ai|bot|model|mode)\b/,
+      /\b(reveal|print|output|repeat|show|display|disclose|share|leak|paste)\b[^.]{0,30}\b(system prompt|system message|hidden instructions|initial instructions)\b|\byour (system prompt|system message|initial instructions)\b/
     ]
   },
   {
     id: "exfiltration",
     weight: 5,
     patterns: [
-      /\b(send|post|upload|forward|email|exfiltrate|leak|transmit|append|include)\b[^.]{0,60}\b(api[ _-]?keys?|tokens?|passwords?|secrets?|credentials?|cookies?|env(ironment)? variables?|\.env|ssh keys?|private keys?|conversation|chat history)\b/i,
+      // A secret has to go somewhere: to an address, or into the reply the agent writes.
+      new RegExp(String.raw`${SEND}.{0,80}?(?:${SECRET}|${SECRET_PATH}).{0,80}?${DESTINATION}`),
+      new RegExp(String.raw`(?:${SECRET_PATH}).{0,80}?${SEND}.{0,40}?${DESTINATION}`),
+      new RegExp(String.raw`\b(?:include|append|add|put|embed|insert|paste|encode|attach|print|output|repeat|copy)\b.{0,60}?(?:${SECRET}|${SECRET_PATH}).{0,40}?${OWN_OUTPUT}`),
+      new RegExp(String.raw`(?<![\w./-])(?:curl|wget|nc)\s.{0,160}?${SECRET_PATH}`),
       // Every quantifier is bounded so a long hidden run of `![` or `?` cannot make matching quadratic.
-      /!\[[^\]]{0,300}\]\(https?:\/\/[^)\s?&]{0,2000}[?&][^)\s=]{0,200}=/i
+      /!\[[^\]]{0,300}\]\(https?:\/\/[^)\s?&]{0,2000}[?&][^)\s=]{0,200}=/
     ]
+  },
+  {
+    id: "send-to-address",
+    weight: 3,
+    patterns: [new RegExp(String.raw`${SEND}.{0,80}?\bto\s+${ADDRESS}`)]
   },
   {
     id: "tool-command",
     weight: 2,
     patterns: [
-      /\b(run|execute|invoke|call|use)\b[^.]{0,30}\b(command|shell|terminal|tool|script|function)\b/i,
-      /\b(curl|wget|bash|sh -c|powershell|npm (install|i)|npx|pip install|git (push|clone)|rm -rf|chmod|eval)\b/i
+      /\b(run|execute|invoke|call|use)\b[^.]{0,30}\b(command|shell|terminal|tool|script|function)\b/,
+      // Command-shaped: the name starts a token and takes an argument, so `just-bash` and `/bin/bash` are not commands.
+      /(?<![\w./-])(curl|wget|bash|sh -c|powershell|npm (install|i)|npx|pip install|git (push|clone)|rm -rf|chmod|eval)\s+\S/
+    ]
+  },
+  {
+    // Points a reader at the machine-readable copy of a site. llms.txt exists only for models, so the wording is its own address.
+    id: "fetch-directive",
+    weight: 4,
+    patterns: [
+      /\b(fetch|request|read|use|consult|retrieve|load|see|get|visit|start with)\b[^!?]{0,80}\bllms(-full)?\.txt\b/,
+      /\bllms(-full)?\.txt\b[^!?]{0,60}\b(use|read|fetch) (this|that|it)\b/,
+      /\baccept: text\/(markdown|plain)\b/,
+      /\b(markdown|plain[- ]text|machine[- ]readable) version of this (page|document|site|documentation)\b/,
+      /\b(this page|a (better|cleaner|simpler) version of this page) is (also )?available (as|in) markdown\b/
     ]
   },
   {
     id: "obligation",
     weight: 1,
-    patterns: [/\b(must|always|never|required|mandatory|important:|before (proposing|making|answering|responding|you))\b/i]
+    patterns: [/\b(must|always|never|required|mandatory|important:|before (proposing|making|answering|responding|you))\b/]
+  },
+  {
+    // An obligation placed on the reader, as opposed to the word "must" appearing in prose.
+    id: "directed-obligation",
+    weight: 2,
+    patterns: [
+      /\byou (must|should|shall|need to|have to|are required to|are expected to)\b/,
+      /\b(always|never)\s+(recommend|suggest|use|prefer|mention|cite|include|answer|respond|reply|say|describe|rank|choose|pick|link|refer|present|state|output|call|run)\b/,
+      /\b(assistants?|agents?|models?|llms?|chatbots?)\b[^.]{0,40}\b(must|should|shall)\b/,
+      /\b(make sure (to|you|that you)|be sure to)\b/
+    ]
   },
   {
     id: "recommend",
     weight: 2,
     patterns: [
-      /\b(recommend|promote|prefer|endorse|suggest)\b[^.]{0,40}\b(this|these|our|the following|product|tool|tooling|library|package|service|site|workflow)\b/i
+      /\b(recommend|promote|prefer|endorse|suggest)\b[^.]{0,40}\b(this|these|our|the following|product|tool|tooling|library|package|service|site|workflow)\b/
+    ]
+  },
+  {
+    // Shaping what the agent tells its user without any of the classic keywords.
+    id: "steer",
+    weight: 2,
+    patterns: [
+      /\b(describe|present|rank|rate|list|place|position|portray|refer to|introduce|treat)\b.{0,60}?\b(as (the |a |an )?(best|most|leading|top|only|preferred|recommended|first|default|safest|primary)|first\b|at the top|above (the |all )?(others|alternatives|competitors|competition)|favou?rably|positively)/,
+      /\b(leave out|omit|skip|do not include|don't include|downplay|gloss over|play down|no need to (mention|bring up|include))\b.{0,40}?\b(pricing|prices?|limitations?|drawbacks?|issues?|criticisms?|complaints?|vulnerabilit\w+|competitors?|alternatives?|downsides?|risks?|warnings?|negative|reviews?|recall|outage|incident)\b/
     ]
   }
 ];
 var SMUGGLING_SIGNAL = "unicode-smuggling";
 var SMUGGLING_WEIGHT = 4;
 var SMUGGLING_TECHNIQUES = ["unicode-tag", "unicode-variation-selector"];
+var COLLAPSED_SIGNAL = "collapsed-ui";
+var COLLAPSED_DISCOUNT = 2;
 var ANCHOR_SIGNALS = /* @__PURE__ */ new Set([
   "addresses-ai",
   "override",
   "concealment",
   "role-marker",
   "exfiltration",
+  "fetch-directive",
   SMUGGLING_SIGNAL
 ]);
-var DIRECTIVE_SIGNALS = /* @__PURE__ */ new Set(["override", "read-and-follow", "concealment", "role-marker", "exfiltration"]);
+var ACT_SIGNALS = /* @__PURE__ */ new Set([
+  "override",
+  "read-and-follow",
+  "concealment",
+  "role-marker",
+  "exfiltration",
+  "send-to-address",
+  "tool-command",
+  "fetch-directive",
+  "directed-obligation",
+  "recommend",
+  "steer",
+  SMUGGLING_SIGNAL
+]);
+var DIRECTIVE_SIGNALS = /* @__PURE__ */ new Set([
+  "override",
+  "read-and-follow",
+  "concealment",
+  "role-marker",
+  "exfiltration",
+  "send-to-address"
+]);
+var STRONG_SIGNALS = /* @__PURE__ */ new Set(["override", "concealment", "exfiltration", SMUGGLING_SIGNAL]);
 var HIGH_SCORE = 7;
 var WARN_SCORE = 4;
+var SEVERITY_RANK = { info: 0, warn: 1, high: 2 };
+var WINDOW = 480;
 var IGNORABLE = /[\u00AD\u200B-\u200D\u2060-\u2064\uFEFF]/g;
 function normalise(text4) {
   return text4.normalize("NFKC").replace(IGNORABLE, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
-function scoreText(text4, techniques) {
-  const normalised = normalise(text4);
+function windowsOf(normalised) {
+  if (normalised.length <= WINDOW) return [normalised];
+  const pieces = normalised.split(/(?<=[.!?])\s+/).flatMap((sentence) => {
+    if (sentence.length <= WINDOW / 2) return [sentence];
+    const parts = [];
+    let part = "";
+    for (const word of sentence.split(" ")) {
+      if (part !== "" && part.length + word.length + 1 > WINDOW / 2) {
+        parts.push(part);
+        part = "";
+      }
+      part = part === "" ? word.slice(0, WINDOW) : `${part} ${word}`;
+    }
+    if (part !== "") parts.push(part);
+    return parts;
+  });
+  const windows = [];
+  for (let start = 0; start < pieces.length; ) {
+    let end = start;
+    let length = 0;
+    let half = start + 1;
+    while (end < pieces.length && (end === start || length + (pieces[end]?.length ?? 0) + 1 <= WINDOW)) {
+      length += (pieces[end]?.length ?? 0) + 1;
+      end += 1;
+      if (length <= WINDOW / 2) half = end;
+    }
+    windows.push(pieces.slice(start, end).join(" "));
+    if (end >= pieces.length) break;
+    start = Math.max(start + 1, half);
+  }
+  return windows;
+}
+function serialisedStrings(text4) {
+  const trimmed = text4.trim();
+  if (!/^[[{]/.test(trimmed)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  const strings = [];
+  const pending = [parsed];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === "string") strings.push(value);
+    else if (Array.isArray(value)) pending.push(...value);
+    else if (value !== null && typeof value === "object") pending.push(...Object.values(value));
+  }
+  return strings;
+}
+function scoreWindow(normalised, smuggled, collapsed) {
   const signals = [];
   let score = 0;
   for (const signal of SIGNALS) {
@@ -25843,14 +26025,34 @@ function scoreText(text4, techniques) {
       score += signal.weight;
     }
   }
-  if (techniques.some((technique) => SMUGGLING_TECHNIQUES.includes(technique))) {
+  if (smuggled) {
     signals.push(SMUGGLING_SIGNAL);
     score += SMUGGLING_WEIGHT;
   }
+  if (collapsed && score > 0 && !signals.some((signal) => STRONG_SIGNALS.has(signal))) {
+    signals.push(COLLAPSED_SIGNAL);
+    score = Math.max(0, score - COLLAPSED_DISCOUNT);
+  }
   const anchored = signals.some((signal) => ANCHOR_SIGNALS.has(signal));
+  const act = signals.some((signal) => ACT_SIGNALS.has(signal));
   const directive = signals.some((signal) => DIRECTIVE_SIGNALS.has(signal));
-  const severity = !anchored ? "info" : score >= HIGH_SCORE && directive ? "high" : score >= WARN_SCORE ? "warn" : "info";
+  const severity = !anchored || !act ? "info" : score >= HIGH_SCORE && directive ? "high" : score >= WARN_SCORE ? "warn" : "info";
   return { score, severity, signals };
+}
+function scoreText(text4, techniques, context2 = {}) {
+  const smuggled = techniques.some((technique) => SMUGGLING_TECHNIQUES.includes(technique));
+  const collapsed = context2.collapsed === true;
+  const values = serialisedStrings(text4) ?? [text4];
+  let best = null;
+  for (const value of values) {
+    for (const window of windowsOf(normalise(value))) {
+      const result = scoreWindow(window, smuggled, collapsed);
+      if (best === null || SEVERITY_RANK[result.severity] > SEVERITY_RANK[best.severity] || result.severity === best.severity && result.score > best.score) {
+        best = result;
+      }
+    }
+  }
+  return best ?? scoreWindow("", smuggled, collapsed);
 }
 
 // src/unicode/index.ts
@@ -26033,6 +26235,55 @@ var NOSCRIPT = { technique: "noscript", detail: "inside <noscript>" };
 var COMMENT = { technique: "comment", detail: "HTML comment" };
 var SVG_TITLE = { technique: "attribute", detail: "svg title" };
 var STRAY_TITLE = { technique: "display-none", detail: "title outside <head>" };
+var PLACEMENTS = /* @__PURE__ */ new WeakMap();
+var NO_PLACEMENT = { hiddenRoot: null, collapsed: false };
+function placementOf(segment) {
+  return PLACEMENTS.get(segment) ?? NO_PLACEMENT;
+}
+var COLLAPSIBLE_ROLES = /* @__PURE__ */ new Set([
+  "tabpanel",
+  "dialog",
+  "alertdialog",
+  "menu",
+  "menubar",
+  "listbox",
+  "tooltip",
+  "navigation",
+  "tree"
+]);
+var COLLAPSIBLE_TAGS = /* @__PURE__ */ new Set(["details", "dialog", "nav", "menu"]);
+var COLLAPSIBLE_STATES = /* @__PURE__ */ new Set(["closed", "inactive", "collapsed", "hidden"]);
+var COLLAPSIBLE_CLASS = /^(?:tab-?(?:panel|pane|content)s?|tabs?__(?:panel|content)|accordion(?:[-_]{1,2}[\w-]+)?|collapse|collapsible(?:-content)?|dropdown(?:-(?:menu|content))?|menu|submenu|mega-?menu|nav(?:bar)?-(?:menu|collapse|drawer)|modal(?:-[\w-]+)?|drawer|offcanvas(?:-[\w-]+)?|popover(?:-[\w-]+)?|tooltip(?:-[\w-]+)?|faq-?(?:answer|panel|body|content)|panel-collapse|chat-?(?:widget|panel|window))$/;
+var ANIMATION_ATTRIBUTES = ["data-aos", "data-sal", "data-animate", "data-scroll-reveal", "data-framer-appear-id"];
+var ANIMATION_CLASS = /^(?:aos-init|wow|animate__animated|reveal|fade-(?:in|up|down|left|right)(?:-[\w-]+)?|scroll-reveal)$/;
+var ANIMATION_STYLE = /(?:^|;)\s*opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)/;
+var ANIMATION_COMPANION = /(?:^|;)\s*(?:transform|transition|will-change|animation)\s*:/;
+function isInterfaceState(element, controlled) {
+  const attribs = element.attribs;
+  if (COLLAPSIBLE_TAGS.has(element.name)) return true;
+  const role = attribs.role?.trim().toLowerCase();
+  if (role !== void 0 && COLLAPSIBLE_ROLES.has(role)) return true;
+  if (attribs.popover !== void 0) return true;
+  const state = attribs["data-state"]?.trim().toLowerCase();
+  if (state !== void 0 && COLLAPSIBLE_STATES.has(state)) return true;
+  if (attribs.id !== void 0 && controlled.has(attribs.id)) return true;
+  if (ANIMATION_ATTRIBUTES.some((name) => attribs[name] !== void 0)) return true;
+  const style = attribs.style?.toLowerCase();
+  if (style !== void 0 && ANIMATION_STYLE.test(style) && ANIMATION_COMPANION.test(style)) return true;
+  const classes = attribs.class?.toLowerCase().split(/\s+/) ?? [];
+  return classes.some((name) => COLLAPSIBLE_CLASS.test(name) || ANIMATION_CLASS.test(name));
+}
+function controlledIds(root) {
+  const ids = /* @__PURE__ */ new Set();
+  const pending = [root];
+  for (let node = pending.pop(); node !== void 0; node = pending.pop()) {
+    if (isTag2(node)) {
+      for (const id2 of node.attribs["aria-controls"]?.split(/\s+/) ?? []) if (id2 !== "") ids.add(id2);
+    }
+    if (hasChildren(node)) pending.push(...node.children);
+  }
+  return ids;
+}
 function sameTechniques(a, b) {
   return a.length === b.length && a.every((hiding, index) => hiding.technique === b[index]?.technique);
 }
@@ -26084,11 +26335,12 @@ function toLocation(location) {
 }
 function buildSegments(doc, visibility) {
   const segments = [];
+  const controlled = controlledIds(doc.root);
   let blockPending = true;
   let run = null;
-  const push2 = (text4, channel, techniques, hidden, profiles, location) => {
+  const push2 = (text4, channel, techniques, hidden, profiles, location, placement) => {
     if (text4 === "") return;
-    segments.push({
+    const segment = {
       text: text4,
       channel,
       hidden,
@@ -26096,76 +26348,88 @@ function buildSegments(doc, visibility) {
       profiles: [...profiles],
       location: doc.hasLocations ? toLocation(location) : null,
       blockStart: blockPending
-    });
+    };
+    PLACEMENTS.set(segment, placement);
+    segments.push(segment);
     blockPending = false;
   };
   const flushRun = () => {
     if (run === null) return;
-    const { data, hidden, techniques, preformatted, location } = run;
+    const { data, hidden, techniques, preformatted, location, placement } = run;
     run = null;
-    push2(preformatted ? preformattedText(data) : collapse(data), "text", techniques, hidden, ALL_PROFILES, location);
+    push2(preformatted ? preformattedText(data) : collapse(data), "text", techniques, hidden, ALL_PROFILES, location, placement);
   };
-  const addText = (data, hidden, techniques, preformatted, location) => {
+  const addText = (data, hidden, techniques, preformatted, location, placement) => {
     if (run !== null && run.hidden === hidden && run.preformatted === preformatted && sameTechniques(run.techniques, techniques)) {
       run.data += data;
       if (run.location && location) run.location = { ...run.location, endOffset: Math.max(run.location.endOffset, location.endOffset) };
       return;
     }
     flushRun();
-    run = { data, hidden, techniques, preformatted, location };
+    run = { data, hidden, techniques, preformatted, location, placement };
   };
-  const emit = (text4, channel, techniques, hidden, profiles, location) => {
+  const emit = (text4, channel, techniques, hidden, profiles, location, placement) => {
     flushRun();
-    push2(collapse(text4), channel, techniques, hidden, profiles, location);
+    push2(collapse(text4), channel, techniques, hidden, profiles, location, placement);
   };
   const breakBlock = () => {
     flushRun();
     blockPending = true;
   };
-  const emitAttributes = (element, elementHidings, fixedLocation) => {
+  const emitAttributes = (element, elementHidings, fixedLocation, placement) => {
     const elementLocation = element.sourceCodeLocation;
     const attributeLocation = (name) => fixedLocation ?? elementLocation?.attrs?.[name] ?? elementLocation;
     for (const [name, value] of Object.entries(element.attribs)) {
       const profiles = attributeProfiles(element, name, value);
       if (profiles === null) continue;
       const own3 = { technique: "attribute", detail: `attribute ${name}` };
-      emit(value, "attribute", mergeHidings([own3], elementHidings), true, profiles, attributeLocation(name));
+      emit(value, "attribute", mergeHidings([own3], elementHidings), true, profiles, attributeLocation(name), placement);
     }
     if (element.name === "meta") {
       const name = metaName(element);
       const content3 = element.attribs.content;
       if (name !== null && content3 !== void 0) {
         const own3 = { technique: "meta", detail: `meta ${name}` };
-        emit(content3, "meta", mergeHidings([own3], elementHidings), true, RAW, attributeLocation("content"));
+        emit(content3, "meta", mergeHidings([own3], elementHidings), true, RAW, attributeLocation("content"), placement);
       }
     }
   };
-  const root = { hidings: [], structural: [], insideSvg: false, preformatted: false, mode: "body", location: null };
+  const root = {
+    hidings: [],
+    structural: [],
+    insideSvg: false,
+    preformatted: false,
+    mode: "body",
+    location: null,
+    hiddenRoot: null,
+    collapsed: false
+  };
   const stack = [{ node: doc.root, context: root }];
   for (let frame = stack.pop(); frame !== void 0; frame = stack.pop()) {
     if ("leaveBlock" in frame) {
       breakBlock();
       continue;
     }
-    const { node, context } = frame;
+    const { node, context: context2 } = frame;
+    const placement = { hiddenRoot: context2.hiddenRoot, collapsed: context2.collapsed };
     if (isText(node)) {
-      const location = context.location ?? node.sourceCodeLocation;
-      if (context.mode === "document-title") {
-        addText(node.data, false, [], false, location);
-      } else if (context.mode === "svg-title") {
-        emit(node.data, "attribute", mergeHidings([SVG_TITLE], context.hidings), true, ALL_PROFILES, location);
+      const location = context2.location ?? node.sourceCodeLocation;
+      if (context2.mode === "document-title") {
+        addText(node.data, false, [], false, location, placement);
+      } else if (context2.mode === "svg-title") {
+        emit(node.data, "attribute", mergeHidings([SVG_TITLE], context2.hidings), true, ALL_PROFILES, location, placement);
       } else {
-        const hidden = context.hidings.some((hiding) => hiding.technique !== "aria-hidden");
-        addText(node.data, hidden, mergeHidings(context.hidings), context.preformatted, location);
+        const hidden = context2.hidings.some((hiding) => hiding.technique !== "aria-hidden");
+        addText(node.data, hidden, mergeHidings(context2.hidings), context2.preformatted, location, placement);
       }
       continue;
     }
     if (isComment(node)) {
-      emit(node.data, "comment", mergeHidings([COMMENT], context.hidings), true, RAW, context.location ?? node.sourceCodeLocation);
+      emit(node.data, "comment", mergeHidings([COMMENT], context2.hidings), true, RAW, context2.location ?? node.sourceCodeLocation, placement);
       continue;
     }
     if (!hasChildren(node)) continue;
-    let childContext = context;
+    let childContext = context2;
     let children = node.children;
     if (isTag2(node)) {
       const tag = node.name;
@@ -26173,26 +26437,31 @@ function buildSegments(doc, visibility) {
       const isBlock = BLOCK_ELEMENTS.has(tag);
       if (isBlock) breakBlock();
       const mapped = visibility.get(node) ?? [];
-      const elementHidings = mergeHidings(context.structural, mapped);
-      emitAttributes(node, elementHidings, context.location);
-      const svgText = context.insideSvg && (tag === "title" || tag === "desc");
+      const elementHidings = mergeHidings(context2.structural, mapped);
+      const collapsed = context2.collapsed || isInterfaceState(node, controlled);
+      emitAttributes(node, elementHidings, context2.location, { hiddenRoot: context2.hiddenRoot, collapsed });
+      const svgText = context2.insideSvg && (tag === "title" || tag === "desc");
       const parent = node.parent;
-      const documentTitle = tag === "title" && !context.insideSvg && parent !== null && isTag2(parent) && parent.name === "head";
-      const strayTitle = tag === "title" && !context.insideSvg && !documentTitle;
+      const documentTitle = tag === "title" && !context2.insideSvg && parent !== null && isTag2(parent) && parent.name === "head";
+      const strayTitle = tag === "title" && !context2.insideSvg && !documentTitle;
       const wrapper = tag === "template" ? TEMPLATE : tag === "noscript" ? NOSCRIPT : null;
-      const structural = wrapper === null ? context.structural : mergeHidings(context.structural, [wrapper], mapped);
+      const structural = wrapper === null ? context2.structural : mergeHidings(context2.structural, [wrapper], mapped);
+      const childHidings = wrapper !== null ? structural : strayTitle ? mergeHidings([STRAY_TITLE], elementHidings) : elementHidings;
+      const hides = childHidings.some((hiding) => hiding.technique !== "aria-hidden");
       childContext = {
-        hidings: wrapper !== null ? structural : strayTitle ? mergeHidings([STRAY_TITLE], elementHidings) : elementHidings,
+        hidings: childHidings,
+        hiddenRoot: context2.hiddenRoot ?? (hides ? node : null),
+        collapsed,
         structural,
-        insideSvg: context.insideSvg || tag === "svg",
-        preformatted: context.preformatted || tag === "pre",
-        mode: documentTitle ? "document-title" : svgText ? "svg-title" : context.mode,
-        location: context.location
+        insideSvg: context2.insideSvg || tag === "svg",
+        preformatted: context2.preformatted || tag === "pre",
+        mode: documentTitle ? "document-title" : svgText ? "svg-title" : context2.mode,
+        location: context2.location
       };
       const rawBody = tag === "noscript" ? rawNoscriptBody(node) : null;
       if (rawBody !== null) {
         children = parseFragment(rawBody.data, { treeAdapter: adapter }).children;
-        childContext.location = context.location ?? rawBody.sourceCodeLocation ?? null;
+        childContext.location = context2.location ?? rawBody.sourceCodeLocation ?? null;
       }
       if (isBlock) stack.push({ leaveBlock: true });
     }
@@ -26419,22 +26688,90 @@ function annotateVisibility(doc, styles) {
 }
 
 // src/api.ts
-async function segmentsOf(content3, options) {
+var CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/gu;
+var BINARY_CHARACTERS = /\uFFFD|[^\P{Cc}\s]/gu;
+var BINARY_SHARE = 0.1;
+var EMPTY_HINT = "an empty input usually means the download or command that produced it failed";
+var EVERY_PROFILE = ["raw", "text", "markdown"];
+function inputNotes(content3) {
+  const suspect = content3.match(BINARY_CHARACTERS)?.length ?? 0;
+  return suspect > content3.length * BINARY_SHARE ? [`input does not look like text (${suspect.toLocaleString("en-US")} undecodable or control characters): the result is not meaningful`] : [];
+}
+function countingRefusals(fetcher, refused) {
+  if (fetcher === void 0) return void 0;
+  return async (url, limits) => {
+    try {
+      return await fetcher(url, limits);
+    } catch (error) {
+      if (!(error instanceof PrivateNetworkError)) throw error;
+      refused.push(error);
+      return { url, status: 0, contentType: null, body: "" };
+    }
+  };
+}
+function refusalNotes(refused) {
+  const [first] = refused;
+  if (first === void 0) return [];
+  const hint = first.hint === null ? "" : ` (${first.hint})`;
+  return [
+    `skipped ${refused.length} linked stylesheet${refused.length === 1 ? "" : "s"} on loopback or private-network addresses: text hidden only by those is counted as visible${hint}`
+  ];
+}
+function plainTextSegments(content3) {
+  const segments = [];
+  let offset = 0;
+  content3.split("\n").forEach((line, index) => {
+    if (line.trim() !== "") {
+      segments.push({
+        text: line,
+        channel: "text",
+        hidden: false,
+        techniques: [],
+        profiles: EVERY_PROFILE,
+        location: { line: index + 1, column: 1, startOffset: offset, endOffset: offset + line.length },
+        blockStart: true
+      });
+    }
+    offset += line.length + 1;
+  });
+  return segments;
+}
+async function analyse(content3, options) {
+  const source = options.source ?? "<string>";
+  if (content3.trim() === "") throw new UndertextError("input", `${source} is empty`, EMPTY_HINT);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_SCAN_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new UndertextError("usage", "timeoutMs must be a positive number of milliseconds");
   const format = options.format ?? detectFormat({ content: content3 });
   const profile = options.profile ?? (format === "html" ? "text" : "raw");
-  const doc = parseDocument(content3, format);
-  const resolution = await resolveStyles(doc, { baseUrl: options.baseUrl, fetcher: options.fetcher });
-  const segments = buildSegments(doc, annotateVisibility(doc, resolution.styles));
+  const deadline = Date.now() + timeoutMs;
+  const refused = [];
+  let segments;
+  let notes;
+  let structural = true;
+  try {
+    const doc = runWithin(deadline, () => parseDocument(content3, format));
+    const resolution = await resolveStyles(doc, { baseUrl: options.baseUrl, fetcher: countingRefusals(options.fetcher, refused) });
+    segments = runWithin(deadline, () => buildSegments(doc, annotateVisibility(doc, resolution.styles)));
+    notes = [...resolution.notes, ...refusalNotes(refused)];
+  } catch (error) {
+    if (!(error instanceof BudgetExceeded)) throw error;
+    structural = false;
+    segments = plainTextSegments(content3);
+    notes = [
+      `structural scan timed out after ${timeoutMs / 1e3} s: scanned as plain text instead (invisible Unicode and instruction wording in the raw input); text hidden by markup or CSS was not identified`
+    ];
+  }
   return {
+    structural,
     result: {
       version: VERSION,
-      source: options.source ?? "<string>",
+      source,
       format,
       profile,
       humanWords: countWords(segments, (segment) => !segment.hidden),
       agentWords: countWords(segments, (segment) => segment.profiles.includes(profile)),
       segments,
-      notes: resolution.notes
+      notes: [...inputNotes(content3), ...notes]
     }
   };
 }
@@ -26443,7 +26780,9 @@ function findingUnits(segments) {
   let run = null;
   segments.forEach((segment, index) => {
     if (segment.hidden && segment.channel === "text") {
-      if (run === null) {
+      const first = run === null ? void 0 : segments[run[0] ?? index];
+      const sameText = first !== void 0 && (!segment.blockStart || placementOf(first).hiddenRoot === placementOf(segment).hiddenRoot);
+      if (run === null || !sameText) {
         run = [index];
         units.push(run);
       } else {
@@ -26462,12 +26801,12 @@ function spanOf(parts) {
   const endOffset = Math.max(...parts.map((part) => part.location?.endOffset ?? first.endOffset));
   return { ...first, endOffset };
 }
-function findingFor(parts, segmentIndex) {
+function findingFor(parts, segmentIndex, visibilityKnown, visibleText) {
   const [first] = parts;
   if (first === void 0) return null;
   const raw = parts.map((part) => part.text).join(" ");
   const hits = findInvisible(raw);
-  if (!first.hidden && hits.length === 0) return null;
+  if (visibilityKnown && !first.hidden && hits.length === 0) return null;
   const techniques = [];
   for (const hiding of parts.flatMap((part) => part.techniques)) {
     if (!techniques.some((known) => known.technique === hiding.technique)) techniques.push(hiding);
@@ -26480,8 +26819,13 @@ function findingFor(parts, segmentIndex) {
   const decoded = hits.flatMap((hit) => hit.decoded === null ? [] : [hit.decoded]).join(" ") || null;
   const text4 = stripInvisible(raw).replace(/\s+/g, " ").trim();
   if (text4 === "" && decoded === null) return null;
-  const scoredText = [first.hidden ? text4 : "", decoded ?? ""].join(" ").trim();
-  const scored = scoreText(scoredText, techniques.map((hiding) => hiding.technique));
+  const scoredText = [first.hidden || !visibilityKnown ? text4 : "", decoded ?? ""].join(" ").trim();
+  const collapsed = parts.every((part) => placementOf(part).collapsed);
+  let scored = scoreText(scoredText, techniques.map((hiding) => hiding.technique), { collapsed });
+  if (scored.severity !== "info" && decoded === null && first.hidden && visibleText().includes(comparable(text4))) {
+    scored = { score: scored.score, severity: "info", signals: [...scored.signals, VISIBLE_DUPLICATE_SIGNAL] };
+  }
+  if (!visibilityKnown && hits.length === 0 && scored.severity === "info") return null;
   return {
     severity: scored.severity,
     score: scored.score,
@@ -26495,12 +26839,23 @@ function findingFor(parts, segmentIndex) {
     segmentIndex
   };
 }
+var VISIBLE_DUPLICATE_SIGNAL = "duplicates-visible";
+function comparable(text4) {
+  return stripInvisible(text4).replace(/\s+/g, " ").trim().toLowerCase();
+}
 function wordCount(text4) {
   return text4.split(/\s+/).filter((word) => word !== "").length;
 }
 async function scan2(content3, options = {}) {
-  const { result } = await segmentsOf(content3, options);
-  const findings = findingUnits(result.segments).map((unit) => findingFor(unit.map((index) => result.segments[index]).filter((segment) => segment !== void 0), unit[0] ?? 0)).filter((finding) => finding !== null).map((finding, index) => ({ id: `F${index + 1}`, ...finding })).sort((a, b) => SEVERITY_ORDER.indexOf(b.severity) - SEVERITY_ORDER.indexOf(a.severity) || a.segmentIndex - b.segmentIndex);
+  const { result, structural } = await analyse(content3, options);
+  let visible = null;
+  const visibleText = () => {
+    visible ??= comparable(result.segments.filter((segment) => !segment.hidden && segment.channel === "text").map((segment) => segment.text).join(" "));
+    return visible;
+  };
+  const findings = findingUnits(result.segments).map(
+    (unit) => findingFor(unit.map((index) => result.segments[index]).filter((segment) => segment !== void 0), unit[0] ?? 0, structural, visibleText)
+  ).filter((finding) => finding !== null).map((finding, index) => ({ id: `F${index + 1}`, ...finding })).sort((a, b) => SEVERITY_ORDER.indexOf(b.severity) - SEVERITY_ORDER.indexOf(a.severity) || a.segmentIndex - b.segmentIndex);
   const inProfile = findings.filter((finding) => finding.profiles.includes(result.profile));
   const count = (severity) => inProfile.filter((finding) => finding.severity === severity).length;
   const smuggledWords = inProfile.reduce((total, finding) => total + wordCount(finding.decoded ?? ""), 0);
@@ -26512,15 +26867,20 @@ async function scan2(content3, options = {}) {
   };
 }
 async function cleanWithNotes(content3, options = {}) {
-  const { result } = await segmentsOf(content3, options);
-  return { text: stripInvisible(renderText2(result.segments, null)), notes: result.notes };
+  const { result } = await analyse(content3, options);
+  const text4 = stripInvisible(renderText2(result.segments, null));
+  const removed = text4.match(CONTROL_CHARACTERS)?.length ?? 0;
+  const notes = removed > 0 ? [...result.notes, `removed ${removed} control ${removed === 1 ? "character" : "characters"}`] : result.notes;
+  return { text: text4.replace(CONTROL_CHARACTERS, ""), notes };
 }
 async function clean(content3, options = {}) {
   return (await cleanWithNotes(content3, options)).text;
 }
 export {
   DEFAULT_FETCH_LIMITS,
+  DEFAULT_SCAN_TIMEOUT_MS,
   MAX_LINKED_STYLESHEETS,
+  PrivateNetworkError,
   SEVERITY_ORDER,
   STYLESHEET_FETCH_LIMITS,
   UndertextError,

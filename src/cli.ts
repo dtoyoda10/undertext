@@ -42,6 +42,8 @@ const OPTIONS: Record<string, OptionSpec> = {
   '--fail-on': { commands: ['scan', 'demo'], values: ['warn', 'high'] },
   '--format': { commands: ['scan', 'clean'], values: ['html', 'markdown', 'text'] },
   '--no-fetch-css': { commands: ['scan', 'clean'] },
+  '--allow-private-network': { commands: ['scan', 'clean'] },
+  '--timeout': { commands: ['scan', 'clean'], operand: 'seconds' },
   '--list': { commands: ['demo'] },
   '--no-color': { commands: EVERY_COMMAND },
 };
@@ -63,6 +65,10 @@ Options:
   --fail-on warn|high           exit 1 when a finding is at or above this level
   --format html|markdown|text   override input format detection (scan, clean)
   --no-fetch-css                never fetch linked stylesheets (scan, clean)
+  --allow-private-network       let a page's stylesheets and redirects reach loopback and
+                                private addresses (refused by default; scan, clean)
+  --timeout <seconds>           time budget for analysing the structure, then fall back
+                                to a plain-text scan (default: 20; scan, clean)
   --no-color                    disable ANSI colour
   -h, --help                    show this help
   -V, --version                 print the version
@@ -75,11 +81,7 @@ Start here: undertext demo
 
 const HELP_HINT = 'run undertext --help for usage';
 
-/** C0 except tab and newline, DEL and C1: a browser renders none of them, and a terminal obeys some (ESC, BEL, CR). */
-const CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/gu;
-/** Bytes that did not decode as UTF-8, and control characters no text format uses. */
-const BINARY_CHARACTERS = /\uFFFD|[^\P{Cc}\s]/gu;
-const BINARY_SHARE = 0.1;
+const MAX_TIMEOUT_SECONDS = 3600;
 const ISSUES_URL = 'https://github.com/dtoyoda10/undertext/issues';
 
 function usage(message: string, hint: string = HELP_HINT): UndertextError {
@@ -184,49 +186,57 @@ async function report(result: ScanResult, args: ParsedArgs, io: CliIo): Promise<
   return met ? 1 : 0;
 }
 
-/** Notes about the input itself, so an all-clear over something that is not a page is never unqualified. */
-function inputNotes(content: string): string[] {
-  const suspect = content.match(BINARY_CHARACTERS)?.length ?? 0;
-  return suspect > content.length * BINARY_SHARE
-    ? [`input does not look like text (${suspect.toLocaleString('en-US')} undecodable or control characters): the result is not meaningful`]
-    : [];
+/** The --timeout value in milliseconds, or undefined for the library default. */
+function timeoutMs(args: ParsedArgs): number | undefined {
+  const value = args.options.get('--timeout');
+  if (value === undefined) return undefined;
+  const seconds = /^\d+(\.\d+)?$/.test(value) ? Number(value) : Number.NaN;
+  if (!(seconds > 0 && seconds <= MAX_TIMEOUT_SECONDS)) {
+    throw usage(`--timeout must be a number of seconds between 0 and ${MAX_TIMEOUT_SECONDS} (got "${value}")`);
+  }
+  return Math.ceil(seconds * 1000);
 }
 
 async function readTarget(args: ParsedArgs, io: CliIo) {
-  const fetcher = createFetcher();
-  const input = await resolveInput(singleTarget(args), {
+  const target = singleTarget(args);
+  const budget = timeoutMs(args);
+  // The typed target may be local; what the page it returns links to may not be, unless the user says so.
+  const fetcher = createFetcher({ allowPrivateNetwork: args.options.has('--allow-private-network'), target });
+  const input = await resolveInput(target, {
     format: args.options.get('--format') as InputFormat | undefined,
     fetcher,
     stdin: io.stdin,
   });
-  if (input.content.trim() === '') {
-    throw new UndertextError('input', `${input.source} is empty`, 'an empty input usually means the download or command that produced it failed');
-  }
   // Only a URL target may cause further network access, and only when its stylesheets are wanted.
   const fetchCss = input.baseUrl !== null && !args.options.has('--no-fetch-css');
-  return { input, baseUrl: input.baseUrl ?? undefined, fetcher: fetchCss ? fetcher : undefined };
+  return { input, baseUrl: input.baseUrl ?? undefined, fetcher: fetchCss ? fetcher : undefined, timeoutMs: budget };
 }
 
 async function runScan(args: ParsedArgs, io: CliIo): Promise<number> {
-  const { input, baseUrl, fetcher } = await readTarget(args, io);
+  const { input, baseUrl, fetcher, timeoutMs: budget } = await readTarget(args, io);
   const result = await scan(input.content, {
     format: input.format,
     profile: args.options.get('--profile') as Profile | undefined,
     source: input.source,
     baseUrl,
     fetcher,
+    timeoutMs: budget,
   });
-  return report({ ...result, notes: [...inputNotes(input.content), ...result.notes] }, args, io);
+  return report(result, args, io);
 }
 
 async function runClean(args: ParsedArgs, io: CliIo): Promise<number> {
-  const { input, baseUrl, fetcher } = await readTarget(args, io);
-  const { text, notes } = await cleanWithNotes(input.content, { format: input.format, baseUrl, fetcher });
-  const removed = text.match(CONTROL_CHARACTERS)?.length ?? 0;
-  io.stdout(text.replace(CONTROL_CHARACTERS, ''));
+  const { input, baseUrl, fetcher, timeoutMs: budget } = await readTarget(args, io);
+  const { text, notes } = await cleanWithNotes(input.content, {
+    format: input.format,
+    source: input.source,
+    baseUrl,
+    fetcher,
+    timeoutMs: budget,
+  });
+  io.stdout(text);
   // stdout carries only the cleaned text; what could not be checked goes to stderr so a pipeline still sees it.
-  const all = [...inputNotes(input.content), ...notes, ...(removed > 0 ? [`removed ${removed} control ${removed === 1 ? 'character' : 'characters'}`] : [])];
-  for (const note of all) io.stderr(`note: ${scrub(note)}\n`);
+  for (const note of notes) io.stderr(`note: ${scrub(note)}\n`);
   return 0;
 }
 

@@ -212,7 +212,7 @@ describe('resolveInput: URL', () => {
   });
 
   test('fetches, then reports the final URL as source and base', async () => {
-    await expect(resolveInput(`${origin}/start`, { fetcher: createFetcher(), stdin: noStdin() })).resolves.toEqual({
+    await expect(resolveInput(`${origin}/start`, { fetcher: createFetcher({ allowPrivateNetwork: true }), stdin: noStdin() })).resolves.toEqual({
       source: `${origin}/docs/guide.md?plain=1`,
       content: '# Guide\n',
       format: 'markdown',
@@ -221,7 +221,7 @@ describe('resolveInput: URL', () => {
   });
 
   test('the content type decides the format', async () => {
-    const input = await resolveInput(`${origin}/page`, { fetcher: createFetcher(), stdin: noStdin() });
+    const input = await resolveInput(`${origin}/page`, { fetcher: createFetcher({ allowPrivateNetwork: true }), stdin: noStdin() });
     expect(input.format).toBe('html');
   });
 
@@ -237,7 +237,7 @@ describe('resolveInput: URL', () => {
   });
 
   test('a fetch failure propagates as a fetch error', async () => {
-    const error = await failure(`${origin}/absent`, createFetcher());
+    const error = await failure(`${origin}/absent`, createFetcher({ allowPrivateNetwork: true }));
     expect(error.code).toBe('fetch');
     expect(error.message).toBe(`cannot fetch ${origin}/absent: HTTP 404`);
   });

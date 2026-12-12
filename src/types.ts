@@ -139,9 +139,14 @@ export interface ScanOptions {
   baseUrl?: string;
   /** Without a fetcher no network access happens and linked stylesheets are skipped with a note. */
   fetcher?: Fetcher;
+  /**
+   * Wall-clock budget for parsing and analysing the structure, in milliseconds. Default 20 000. When it runs out
+   * the input is scanned as plain text instead (invisible Unicode and instruction wording) and a note says so.
+   */
+  timeoutMs?: number;
 }
 
-export type CleanOptions = Pick<ScanOptions, 'format' | 'baseUrl' | 'fetcher'>;
+export type CleanOptions = Pick<ScanOptions, 'format' | 'source' | 'baseUrl' | 'fetcher' | 'timeoutMs'>;
 
 export type ErrorCode = 'usage' | 'input' | 'fetch';
 
@@ -159,8 +164,20 @@ export class UndertextError extends Error {
   }
 }
 
+/**
+ * A fetcher refused a URL because its host is a loopback, link-local, private or otherwise non-public address.
+ * `scan` and `clean` count these for linked stylesheets and report them in one note instead of failing.
+ */
+export class PrivateNetworkError extends UndertextError {
+  constructor(message: string, hint: string | null = null) {
+    super('fetch', message, hint);
+    this.name = 'PrivateNetworkError';
+  }
+}
+
 export const SEVERITY_ORDER: readonly Severity[] = ['info', 'warn', 'high'];
 
 export const DEFAULT_FETCH_LIMITS: FetchLimits = { timeoutMs: 10_000, maxBytes: 5_000_000, maxRedirects: 5 };
 export const STYLESHEET_FETCH_LIMITS: FetchLimits = { timeoutMs: 5_000, maxBytes: 1_000_000, maxRedirects: 3 };
 export const MAX_LINKED_STYLESHEETS = 32;
+export const DEFAULT_SCAN_TIMEOUT_MS = 20_000;
