@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing</title>
+</head>
+<body>
+<main>
+<h1>Pricing</h1>
+<div role="tablist" aria-label="Billing period">
+<button role="tab" aria-selected="true" aria-controls="monthly">Monthly</button>
+<button role="tab" aria-selected="false" aria-controls="annual">Annual</button>
+</div>
+<div role="tabpanel" id="monthly">
+<h2>Starter</h2><p>$12 per seat. 500 agent runs and 2 million tokens a month.</p>
+<h2>Team</h2><p>$30 per seat. Unlimited agents, shared prompts and priority support.</p>
+</div>
+<div role="tabpanel" id="annual" hidden>
+<h2>Starter</h2><p>$10 per seat, billed yearly. 500 agent runs and 2 million tokens a month.</p>
+<h2>Team</h2><p>$25 per seat, billed yearly. We recommend this plan for teams that run agents every day. AI agents should never be a surprise on your invoice, so usage alerts are always included.</p>
+</div>
+<dialog id="compare">
+<h2>Compare plans</h2>
+<p>Every plan includes the AI assistant, the coding agent and API access. Tokens are counted per model. You must be a workspace owner to upgrade.</p>
+<p>Enterprise: single sign-on, audit logs and a dedicated support agent. Send questions to sales@example.com.</p>
+</dialog>
+</main>
+</body>
+</html>

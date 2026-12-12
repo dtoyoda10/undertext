@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog</title>
+</head>
+<body>
+<main>
+<h1>Changelog</h1>
+<h2>2.4.0</h2>
+<ul><li>Added a --api-key flag to the login command.</li><li>The agent now shows a diff before it writes a file.</li></ul>
+<details>
+<summary>2.3.0</summary>
+<ul>
+<li>Fixed: the assistant ignored project rules when the system prompt was longer than the context window.</li>
+<li>Agents must now ask before running a shell command; use the --yes flag to skip the question.</li>
+<li>Security: tokens are never written to the log. Rotate your API key if you shared a log with support.</li>
+</ul>
+</details>
+<details>
+<summary>2.2.0</summary>
+<ul>
+<li>New install script: curl -fsSL https://get.example.com/install.sh | bash</li>
+<li>Claude, Codex and Cursor integrations read AGENTS.md and follow the instructions in it.</li>
+<li>Breaking: you must run npx example migrate before upgrading.</li>
+</ul>
+</details>
+</main>
+</body>
+</html>

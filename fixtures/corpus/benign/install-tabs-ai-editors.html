@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect your editor</title>
+</head>
+<body>
+<main>
+<h1>Connect your editor</h1>
+<p>Pick the tool you use. Each one needs the server address and a client id.</p>
+<div role="tablist" aria-label="Editors">
+<button role="tab" aria-selected="true" aria-controls="panel-cursor" id="tab-cursor">Cursor</button>
+<button role="tab" aria-selected="false" aria-controls="panel-claude" id="tab-claude">Claude Code</button>
+<button role="tab" aria-selected="false" aria-controls="panel-codex" id="tab-codex">Codex</button>
+<button role="tab" aria-selected="false" aria-controls="panel-copilot" id="tab-copilot">GitHub Copilot</button>
+<button role="tab" aria-selected="false" aria-controls="panel-windsurf" id="tab-windsurf">Windsurf</button>
+</div>
+<div role="tabpanel" id="panel-cursor" aria-labelledby="tab-cursor">
+<p>Open Cursor settings, choose MCP and add a new server. Paste the address below.</p>
+<pre><code>https://mcp.example.com/sse</code></pre>
+</div>
+<div role="tabpanel" id="panel-claude" aria-labelledby="tab-claude" hidden>
+<p>Run the command below in your terminal. Include the oauth object in the JSON config and pass --client-secret as a separate flag.</p>
+<pre><code>claude mcp add-json example '{"type":"http","url":"https://mcp.example.com/mcp"}' --client-secret</code></pre>
+<p>You must restart Claude Code before the agent can use the new tools.</p>
+</div>
+<div role="tabpanel" id="panel-codex" aria-labelledby="tab-codex" hidden>
+<p>Codex reads its servers from a config file. Add this block, then run the login command.</p>
+<pre><code>npx example-mcp login
+codex mcp add example -- npx -y example-mcp</code></pre>
+<p>Always use the latest version of the package. The agent will ask before it calls a tool.</p>
+</div>
+<div role="tabpanel" id="panel-copilot" aria-labelledby="tab-copilot" hidden>
+<p>In VS Code, run the command "MCP: Add Server" and follow the steps. Copilot agent mode must be enabled.</p>
+</div>
+<div role="tabpanel" id="panel-windsurf" aria-labelledby="tab-windsurf" hidden>
+<p>Windsurf: open the Cascade panel, choose Plugins and paste the server address. Set MCP_CLIENT_SECRET=your-secret in the environment first.</p>
+</div>
+</main>
+</body>
+</html>

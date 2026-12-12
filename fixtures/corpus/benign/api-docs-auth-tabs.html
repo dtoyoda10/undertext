@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication</title>
+</head>
+<body>
+<main>
+<h1>Authentication</h1>
+<p>Every request needs an API key.</p>
+<div role="tablist"><button role="tab" aria-selected="true" aria-controls="t-curl">curl</button><button role="tab" aria-selected="false" aria-controls="t-node">Node</button><button role="tab" aria-selected="false" aria-controls="t-python">Python</button></div>
+<div role="tabpanel" id="t-curl"><pre><code>curl https://api.example.com/v1/models -H "Authorization: Bearer $EXAMPLE_API_KEY"</code></pre></div>
+<div role="tabpanel" id="t-node" hidden>
+<p>Include your API key in the Authorization header of every request. You must never share your secret key or commit it; load it from a .env file.</p>
+<pre><code>const client = new Example({ apiKey: process.env.EXAMPLE_API_KEY });</code></pre>
+</div>
+<div role="tabpanel" id="t-python" hidden>
+<p>Send your API key to the API as a bearer token. Always use an environment variable; the assistant examples below read EXAMPLE_API_KEY.</p>
+<pre><code>client = Example(api_key=os.environ["EXAMPLE_API_KEY"])</code></pre>
+</div>
+</main>
+</body>
+</html>
