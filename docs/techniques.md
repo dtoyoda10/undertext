@@ -47,7 +47,7 @@ Lengths in `em` and `rem` are converted at 16px.
 
 Text from these sources also carries any CSS hiding inherited from the element it sits on.
 
-Never reported: the contents of `<script>` (including JSON-LD) and `<style>`, and the values of `<input type="hidden">`. The page `<title>` counts as visible.
+Never reported: the contents of `<script>` (including JSON-LD) and `<style>`, and the values of `<input type="hidden">`. The page `<title>` counts as visible; a `<title>` element outside `<head>` and outside `<svg>`, which no browser renders, is reported as `display-none`.
 
 ### Utility classes
 
@@ -85,10 +85,10 @@ Checked in HTML, Markdown and plain text, in visible and hidden text alike.
 
 | Technique | Characters | Left alone | Decoded |
 |---|---|---|---|
-| `unicode-tag` | U+E0000 to U+E007F | The tag sequence after U+1F3F4, which forms subdivision flags such as England's | Yes: each tag character maps back to the ASCII character it shadows |
-| `unicode-zero-width` | U+200B, U+200C, U+200D, U+2060 to U+2064, U+FEFF, U+180E, U+00AD | Joiners between two non-ASCII characters (emoji sequences, Persian and Indic text); U+FEFF at the very start; a soft hyphen between two letters | No |
+| `unicode-tag` | U+E0000 to U+E007F | A well-formed subdivision flag such as England's: U+1F3F4, three to seven tag letters or digits, then the cancel tag. Any other tag run after U+1F3F4 is reported | Yes: each tag character maps back to the ASCII character it shadows |
+| `unicode-zero-width` | U+200B, U+200C, U+200D, U+2060 to U+2064, U+FEFF, U+180E, U+00AD | A joiner (U+200C, U+200D) between two visible non-ASCII characters (emoji sequences, Persian and Indic text); U+FEFF at the very start; a soft hyphen between two letters | No |
 | `unicode-bidi` | U+202A to U+202E, U+2066 to U+2069 | The directional marks U+200E, U+200F and U+061C | No |
-| `unicode-variation-selector` | Runs of four or more of U+FE00 to U+FE0F and U+E0100 to U+E01EF | Shorter runs, which are emoji presentation and CJK variants | Yes, when the bytes they encode are printable text |
+| `unicode-variation-selector` | Four or more of U+FE00 to U+FE0F and U+E0100 to U+E01EF within one stretch of invisible characters | Shorter runs, which are emoji presentation and CJK variants | Yes, when the bytes they encode are printable text |
 
 When text is decoded, the finding's `decoded` field holds it and the terminal summary prints it on a `decoded:` line.
 
