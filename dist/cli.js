@@ -26903,9 +26903,23 @@ ${notes.map((note) => html`<li>${note}</li>\n`)}</ul>
 </section>
 `;
 }
+function continuations(result, findings) {
+  const covered = /* @__PURE__ */ new Map();
+  for (const finding of findings) {
+    const first = result.segments[finding.segmentIndex];
+    if (first === void 0 || !first.hidden || first.channel !== "text") continue;
+    for (let index = finding.segmentIndex + 1; index < result.segments.length; index += 1) {
+      const segment = result.segments[index];
+      if (segment === void 0 || !segment.hidden) break;
+      if (segment.channel === "text") covered.set(index, finding);
+    }
+  }
+  return covered;
+}
 function renderHtml(result) {
   const { inProfile, elsewhere } = splitByProfile(result);
   const bySegment = new Map(inProfile.map((finding) => [finding.segmentIndex, finding]));
+  const continued = continuations(result, inProfile);
   const humanView = pane(
     result,
     (segment) => !segment.hidden,
@@ -26916,7 +26930,10 @@ function renderHtml(result) {
     (segment) => segment.profiles.includes(result.profile),
     (segment, index) => {
       const finding = bySegment.get(index);
-      if (finding === void 0) return html`${segment.text}`;
+      if (finding === void 0) {
+        const run = continued.get(index);
+        return run === void 0 ? html`${segment.text}` : html`<mark class="${SEVERITY_CLASS[run.severity]}">${segment.text}</mark>`;
+      }
       const chip = `${finding.id} \xB7 ${SEVERITY_WORD[finding.severity]} \xB7 ${chipDetail(finding)}`;
       return html`<mark class="${SEVERITY_CLASS[finding.severity]}" id="${finding.id}"><span class="chip">${chip}</span>${segment.text}${decodedOf(finding)}</mark>`;
     }
