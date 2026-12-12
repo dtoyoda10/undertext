@@ -3807,7 +3807,83 @@ var UndertextError = class extends Error {
 var SEVERITY_ORDER = ["info", "warn", "high"];
 var DEFAULT_FETCH_LIMITS = { timeoutMs: 1e4, maxBytes: 5e6, maxRedirects: 5 };
 var STYLESHEET_FETCH_LIMITS = { timeoutMs: 5e3, maxBytes: 1e6, maxRedirects: 3 };
-var MAX_LINKED_STYLESHEETS = 8;
+var MAX_LINKED_STYLESHEETS = 32;
+
+// src/css/match.ts
+function compileCompound(compound, cache) {
+  let test = cache.get(compound);
+  if (test === void 0) {
+    try {
+      test = compile2(compound);
+    } catch {
+      test = null;
+    }
+    cache.set(compound, test);
+  }
+  return test;
+}
+function parentOf(element) {
+  const parent = element.parent;
+  return parent !== null && isTag2(parent) ? parent : null;
+}
+function previousOf(element) {
+  let node = element.prev;
+  while (node !== null && !isTag2(node)) node = node.prev;
+  return node;
+}
+function chainMatcher(parts, cache) {
+  const stages = [];
+  for (const part of parts) {
+    const test = compileCompound(part.compound, cache);
+    if (test === null) return null;
+    stages.push({ test, combinator: part.combinator, decided: /* @__PURE__ */ new Map(), reachable: /* @__PURE__ */ new Map() });
+  }
+  const only = stages[0];
+  if (only === void 0) return null;
+  if (stages.length === 1) return only.test;
+  const someReachable = (index, element, step) => {
+    const memo = stages[index]?.reachable;
+    if (memo === void 0) return false;
+    const walked = [];
+    let result = false;
+    let current = element;
+    for (; ; ) {
+      const known = memo.get(current);
+      if (known !== void 0) {
+        result = known;
+        break;
+      }
+      walked.push(current);
+      const next = step(current);
+      if (next === null) break;
+      if (matchesUpTo(index, next)) {
+        result = true;
+        break;
+      }
+      current = next;
+    }
+    for (const visited of walked) memo.set(visited, result);
+    return result;
+  };
+  const matchesUpTo = (index, element) => {
+    const stage = stages[index];
+    if (stage === void 0) return false;
+    const known = stage.decided.get(element);
+    if (known !== void 0) return known;
+    let result = stage.test(element);
+    if (result && index > 0) {
+      if (stage.combinator === ">" || stage.combinator === "+") {
+        const neighbour = stage.combinator === ">" ? parentOf(element) : previousOf(element);
+        result = neighbour !== null && matchesUpTo(index - 1, neighbour);
+      } else {
+        result = someReachable(index - 1, element, stage.combinator === "~" ? previousOf : parentOf);
+      }
+    }
+    stage.decided.set(element, result);
+    return result;
+  };
+  return (element) => matchesUpTo(stages.length - 1, element);
+}
 
 // node_modules/css-tree/dist/csstree.esm.js
 var Us = Object.create;
@@ -8039,11 +8115,11 @@ function toPixels(length) {
       return null;
   }
 }
-function atMost(value, pixels, percent) {
+function atMost(value, pixels2, percent) {
   const length = parseLength(value);
   if (!length) return false;
   const px = toPixels(length);
-  return px === null ? length.value <= percent : px <= pixels;
+  return px === null ? length.value <= percent : px <= pixels2;
 }
 function parseOpacity(value) {
   const match = value === void 0 ? null : OPACITY.exec(value.trim());
@@ -8122,6 +8198,84 @@ function contrastRatio(first, second) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+// src/css/media.ts
+var DESKTOP_VIEWPORT_WIDTH = 1280;
+var WIDTH_FEATURES = /* @__PURE__ */ new Set(["width", "device-width"]);
+function splitOutsideParens(text4, separator) {
+  const pieces = [];
+  let depth = 0;
+  let current = "";
+  for (const char of text4) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth = Math.max(0, depth - 1);
+    if (depth === 0 && separator.test(char)) {
+      pieces.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  pieces.push(current);
+  return pieces;
+}
+function words(text4) {
+  return splitOutsideParens(text4, /\s/).filter((piece) => piece !== "");
+}
+function pixels(operand) {
+  if (WIDTH_FEATURES.has(operand)) return DESKTOP_VIEWPORT_WIDTH;
+  const length = parseLength(operand);
+  return length === null ? null : toPixels(length);
+}
+function compare(left, operator, right) {
+  if (operator === "<") return left < right;
+  if (operator === "<=") return left <= right;
+  if (operator === ">") return left > right;
+  if (operator === ">=") return left >= right;
+  return left === right;
+}
+function evaluateFeature(feature) {
+  const bounded = /^(min-|max-)?(?:device-)?width\s*:\s*(\S+)$/.exec(feature);
+  if (bounded) {
+    const bound = pixels(bounded[2] ?? "");
+    if (bound === null) return null;
+    if (bounded[1] === "min-") return DESKTOP_VIEWPORT_WIDTH >= bound;
+    if (bounded[1] === "max-") return DESKTOP_VIEWPORT_WIDTH <= bound;
+    return DESKTOP_VIEWPORT_WIDTH === bound;
+  }
+  const range = feature.split(/\s*(<=|>=|<|>|=)\s*/);
+  if (range.length >= 3 && range.some((operand) => WIDTH_FEATURES.has(operand))) {
+    for (let index = 1; index < range.length; index += 2) {
+      const left = pixels(range[index - 1] ?? "");
+      const right = pixels(range[index + 1] ?? "");
+      if (left === null || right === null) return null;
+      if (!compare(left, range[index] ?? "", right)) return false;
+    }
+    return true;
+  }
+  if (feature.startsWith("prefers-reduced-motion")) return /:\s*no-preference$/.test(feature);
+  return null;
+}
+function evaluateTerm(term) {
+  if (term.startsWith("(") && term.endsWith(")")) {
+    const inner = term.slice(1, -1).trim();
+    return inner.startsWith("(") || inner.startsWith("not ") ? evaluateCondition(words(inner)) : evaluateFeature(inner);
+  }
+  if (term === "all" || term === "screen") return true;
+  return /^[a-z-]+$/.test(term) ? false : null;
+}
+function evaluateCondition(terms) {
+  if (terms[0] === "not") {
+    const negated = evaluateCondition(terms.slice(1));
+    return negated === null ? null : !negated;
+  }
+  const verdicts = terms.filter((term) => term !== "and" && term !== "or" && term !== "only").map(evaluateTerm);
+  if (terms.includes("or")) return verdicts.includes(true) ? true : verdicts.includes(null) ? null : false;
+  return verdicts.includes(false) ? false : verdicts.includes(null) ? null : true;
+}
+function matchesDesktopScreen(media) {
+  return splitOutsideParens(media.toLowerCase(), /,/).some((query) => evaluateCondition(words(query)) !== false);
+}
+
 // src/css/rules.ts
 var TRACKED = /* @__PURE__ */ new Set([
   "display",
@@ -8143,7 +8297,10 @@ var TRACKED = /* @__PURE__ */ new Set([
   "background-color"
 ]);
 var GROUPING_ATRULES = /* @__PURE__ */ new Set(["media", "supports", "layer"]);
-var EXCLUDED_MEDIA = /print|prefers-reduced-motion/;
+var COMBINATORS = /* @__PURE__ */ new Set([" ", ">", "+", "~"]);
+var MAX_COMPOUNDS = 32;
+var MAX_COMBINATORS_IN_PSEUDO_CLASS = 2;
+var MAX_NESTED_SELECTORS = 64;
 var NON_DEFAULT_PSEUDO = /* @__PURE__ */ new Set([
   "hover",
   "focus",
@@ -8155,6 +8312,15 @@ var NON_DEFAULT_PSEUDO = /* @__PURE__ */ new Set([
   "visited",
   "disabled",
   "open",
+  "invalid",
+  "user-invalid",
+  "indeterminate",
+  "autofill",
+  "-webkit-autofill",
+  "-moz-focusring",
+  "fullscreen",
+  "modal",
+  "popover-open",
   "before",
   "after",
   "first-line",
@@ -8208,13 +8374,16 @@ function expand(property, value) {
   }
   return [];
 }
+function unescape(text4) {
+  return text4.includes("\\") ? js.decode(text4) : text4;
+}
 function declarationsOf(nodes) {
   const declarations = [];
   nodes.forEach((node) => {
     if (node.type !== "Declaration") return;
-    const value = hy(node.value).trim().toLowerCase();
+    const value = unescape(hy(node.value).replace(/\/\*[\s\S]*?\*\//g, " ")).trim().toLowerCase();
     if (value === "") return;
-    for (const [property, expanded] of expand(node.property.toLowerCase(), value)) {
+    for (const [property, expanded] of expand(unescape(node.property).toLowerCase(), value)) {
       declarations.push({ property, value: expanded, important: node.important !== false });
     }
   });
@@ -8228,60 +8397,173 @@ function describesNonDefaultState(selector) {
   });
   return found;
 }
-function specificityOf(selector) {
+function specificityOf(chain) {
   let ids = 0;
   let classes = 0;
   let types = 0;
-  selector.children.forEach((node) => {
+  for (const node of chain.flatMap((compound) => compound.nodes)) {
     if (node.type === "IdSelector") ids += 1;
     else if (node.type === "ClassSelector" || node.type === "AttributeSelector") classes += 1;
     else if (node.type === "PseudoClassSelector" && node.name.toLowerCase() !== "where") classes += 1;
     else if (node.type === "TypeSelector" && !node.name.endsWith("*")) types += 1;
-  });
+  }
   return [ids, classes, types];
 }
-function lookupOf(selector) {
+function lookupOf(chain) {
   const needs = [];
   let subject = {};
-  selector.children.forEach((node) => {
-    if (node.type === "Combinator") {
-      subject = {};
-    } else if ((node.type === "IdSelector" || node.type === "ClassSelector") && !node.name.includes("\\")) {
-      const kind2 = node.type === "IdSelector" ? "id" : "class";
-      needs.push({ kind: kind2, name: node.name });
-      subject[kind2] ??= node.name;
-    } else if (node.type === "TypeSelector" && /^[a-z][a-z0-9-]*$/i.test(node.name)) {
-      subject.type ??= node.name.toLowerCase();
+  for (const compound of chain) {
+    subject = {};
+    for (const node of compound.nodes) {
+      if ((node.type === "IdSelector" || node.type === "ClassSelector") && !node.name.includes("\\")) {
+        const kind2 = node.type === "IdSelector" ? "id" : "class";
+        needs.push({ kind: kind2, name: node.name });
+        subject[kind2] ??= node.name;
+      } else if (node.type === "TypeSelector" && /^[a-z][a-z0-9-]*$/i.test(node.name)) {
+        subject.type ??= node.name.toLowerCase();
+      }
     }
-  });
+  }
   const kind = ["id", "class", "type"].find((candidate) => subject[candidate] !== void 0);
   const name = kind === void 0 ? void 0 : subject[kind];
   return { key: kind === void 0 || name === void 0 ? null : { kind, name }, needs };
 }
-function collect(nodes, sheet) {
-  nodes.forEach((node) => {
-    if (node.type === "Rule") {
-      if (node.prelude.type !== "SelectorList") return;
-      const declarations = declarationsOf(node.block.children);
-      if (declarations.length === 0) return;
-      node.prelude.children.forEach((selector) => {
-        if (selector.type !== "Selector" || describesNonDefaultState(selector)) return;
-        sheet.rules.push({ selector: hy(selector), ...lookupOf(selector), specificity: specificityOf(selector), declarations });
-      });
-    } else if (node.type === "Atrule") {
-      const name = node.name.toLowerCase();
-      if (name === "import") sheet.hasImport = true;
-      if (!node.block || !GROUPING_ATRULES.has(name)) return;
-      if (name === "media" && node.prelude && isExcludedMedia(hy(node.prelude))) return;
-      collect(node.block.children, sheet);
+function countNodes(root, type) {
+  let count = 0;
+  fy(root, (node) => {
+    if (node.type === type) count += 1;
+  });
+  return count;
+}
+function compoundsOf(selector) {
+  const chain = [];
+  let combinator = null;
+  let nodes = [];
+  for (const node of selector.children.toArray()) {
+    if (node.type !== "Combinator") {
+      nodes.push(node);
+      continue;
+    }
+    if (!COMBINATORS.has(node.name) || nodes.length === 0 && chain.length > 0) return null;
+    if (nodes.length > 0) chain.push({ nodes, combinator });
+    combinator = node.name;
+    nodes = [];
+  }
+  if (nodes.length === 0) return null;
+  chain.push({ nodes, combinator });
+  return chain;
+}
+function resolveNesting(chain, parents) {
+  const first = chain[0];
+  if (first === void 0) return null;
+  const holders = chain.filter((compound) => compound.nodes.some((node) => countNodes(node, "NestingSelector") > 0));
+  if (parents === null) return holders.length === 0 && first.combinator === null ? [chain] : null;
+  const holder = holders[0];
+  if (holder === void 0) {
+    return parents.map((parent) => [...parent, { nodes: first.nodes, combinator: first.combinator ?? " " }, ...chain.slice(1)]);
+  }
+  const at2 = chain.indexOf(holder);
+  const rest = holder.nodes.slice(1);
+  const plain = holders.length === 1 && holder.nodes[0]?.type === "NestingSelector" && rest.every((node) => node.type !== "TypeSelector" && countNodes(node, "NestingSelector") === 0) && (at2 > 0 || holder.combinator === null);
+  if (!plain) return null;
+  return parents.map((parent) => [
+    ...chain.slice(0, at2),
+    ...parent.map((compound, index) => ({
+      nodes: index === parent.length - 1 ? [...compound.nodes, ...rest] : compound.nodes,
+      combinator: index === 0 ? holder.combinator : compound.combinator
+    })),
+    ...chain.slice(at2 + 1)
+  ]);
+}
+function isTooComplex(chain) {
+  return chain.length > MAX_COMPOUNDS || chain.some((compound) => compound.nodes.reduce((sum, node) => sum + countNodes(node, "Combinator"), 0) > MAX_COMBINATORS_IN_PSEUDO_CLASS);
+}
+function ruleOf(chain, declarations) {
+  const parts = chain.map((compound) => ({ compound: compound.nodes.map((node) => hy(node)).join(""), combinator: compound.combinator }));
+  return {
+    selector: parts.map((part) => `${part.combinator ?? ""}${part.compound}`).join(""),
+    parts,
+    ...lookupOf(chain),
+    specificity: specificityOf(chain),
+    declarations
+  };
+}
+function selectorsOf(prelude, nested) {
+  let list2 = prelude;
+  if (prelude.type === "Raw") {
+    if (!nested || !/^\s*[>+~]/.test(prelude.value)) return null;
+    try {
+      list2 = py(`&${prelude.value}`, { context: "selectorList" });
+    } catch {
+      return null;
+    }
+  }
+  if (list2.type !== "SelectorList") return null;
+  return list2.children.toArray().filter((child) => child.type === "Selector");
+}
+function parseRules(text4) {
+  const ast = py(text4, { parseValue: false, parseAtrulePrelude: false });
+  return ast.type === "StyleSheet" ? ast.children : null;
+}
+function isNestedText(node) {
+  return node.type === "Raw" && node.value.includes("{");
+}
+function collectBlock(children, sheet, chains) {
+  const declarations = declarationsOf(children);
+  if (declarations.length > 0) for (const chain of chains) sheet.rules.push(ruleOf(chain, declarations));
+  children.forEach((node) => {
+    if (node.type === "Rule" || node.type === "Atrule") {
+      collectNode(node, sheet, chains);
+    } else if (node.type === "Raw" && isNestedText(node)) {
+      const nested = parseRules(node.value);
+      if (nested === null) sheet.unevaluated += 1;
+      else collect(nested, sheet, chains);
     }
   });
 }
+function collectRule(rule, sheet, parents) {
+  const children = rule.block.children;
+  const matters = declarationsOf(children).length > 0 || children.some((node) => node.type === "Rule" || node.type === "Atrule" || isNestedText(node));
+  if (!matters) return;
+  const selectors = selectorsOf(rule.prelude, parents !== null);
+  if (selectors === null) {
+    sheet.unevaluated += 1;
+    return;
+  }
+  const chains = [];
+  for (const selector of selectors) {
+    if (describesNonDefaultState(selector)) continue;
+    const compounds = compoundsOf(selector);
+    const resolved = compounds === null ? null : resolveNesting(compounds, parents);
+    if (resolved === null || resolved.some(isTooComplex)) sheet.unevaluated += 1;
+    else chains.push(...resolved);
+  }
+  if (parents !== null && chains.length > MAX_NESTED_SELECTORS) {
+    sheet.unevaluated += 1;
+    return;
+  }
+  if (chains.length > 0) collectBlock(children, sheet, chains);
+}
+function collectNode(node, sheet, parents) {
+  if (node.type === "Rule") {
+    collectRule(node, sheet, parents);
+  } else if (node.type === "Atrule") {
+    const name = node.name.toLowerCase();
+    if (name === "import") sheet.hasImport = true;
+    if (!node.block || !GROUPING_ATRULES.has(name)) return;
+    if (name === "media" && node.prelude && isExcludedMedia(hy(node.prelude))) return;
+    if (parents === null) collect(node.block.children, sheet, null);
+    else collectBlock(node.block.children, sheet, parents);
+  }
+}
+function collect(nodes, sheet, parents) {
+  nodes.forEach((node) => collectNode(node, sheet, parents));
+}
 function parseStylesheet(text4) {
   try {
-    const ast = py(text4, { parseValue: false, parseAtrulePrelude: false });
-    const sheet = { rules: [], hasImport: false };
-    if (ast.type === "StyleSheet") collect(ast.children, sheet);
+    const sheet = { rules: [], hasImport: false, unevaluated: 0 };
+    const nodes = parseRules(text4);
+    if (nodes !== null) collect(nodes, sheet, null);
     return sheet;
   } catch {
     return null;
@@ -8296,11 +8578,14 @@ function parseInlineStyle(text4) {
   }
 }
 function isExcludedMedia(media) {
-  return EXCLUDED_MEDIA.test(media.toLowerCase());
+  return !matchesDesktopScreen(media);
 }
 
 // src/css/index.ts
 var INLINE_SPECIFICITY = [0, 0, 0];
+var MATCHING_BUDGET_MS = 1e4;
+var DEADLINE_CHECK_INTERVAL = 64;
+var UNSEEN_CONSEQUENCE = "text hidden only by those is counted as visible";
 function outranksOrTies(candidate, current) {
   for (let index = 0; index < candidate.length; index += 1) {
     const difference = (candidate[index] ?? 0) - (current[index] ?? 0);
@@ -8331,16 +8616,18 @@ function indexElements(root) {
   }
   return index;
 }
-function matchSelector(rule, index) {
+function matchSelector(rule, index, compounds, deadline) {
   if (rule.needs.some((need) => !index.by[need.kind].has(need.name))) return [];
   const candidates = rule.key === null ? index.all : index.by[rule.key.kind].get(rule.key.name) ?? [];
   if (candidates.length === 0) return [];
-  try {
-    const matches = compile2(rule.selector);
-    return candidates.filter((element) => matches(element));
-  } catch {
-    return [];
+  const matches = chainMatcher(rule.parts, compounds);
+  if (matches === null) return null;
+  const matched = [];
+  for (const [position, element] of candidates.entries()) {
+    if (position % DEADLINE_CHECK_INTERVAL === 0 && Date.now() > deadline) return null;
+    if (matches(element)) matched.push(element);
   }
+  return matched;
 }
 function isStylesheetLink(element) {
   const rel = (element.attribs.rel ?? "").toLowerCase().split(/\s+/);
@@ -8401,8 +8688,9 @@ async function collectSheets(doc, options, notes) {
   const sheets = await Promise.all(pending);
   notes.push(...fetchNotes.flat());
   if (skipped > 0) {
-    const reason = fetcher === void 0 ? "not fetched" : base === void 0 ? "no base URL" : `limit ${MAX_LINKED_STYLESHEETS}`;
-    notes.push(`skipped ${plural(skipped)} (${reason})`);
+    if (fetcher === void 0) notes.push(`skipped ${plural(skipped)} (not fetched)`);
+    else if (base === void 0) notes.push(`skipped ${plural(skipped)} (no base URL)`);
+    else notes.push(`skipped ${plural(skipped)} (limit ${MAX_LINKED_STYLESHEETS}): ${UNSEEN_CONSEQUENCE}`);
   }
   return sheets;
 }
@@ -8423,8 +8711,13 @@ async function resolveStyles(doc, options) {
   };
   const index = indexElements(doc.root);
   const matches = /* @__PURE__ */ new Map();
+  const compounds = /* @__PURE__ */ new Map();
   let sawImport = false;
-  for (const sheet of await collectSheets(doc, options, notes)) {
+  let unevaluated = 0;
+  let outOfTime = false;
+  const sheets = await collectSheets(doc, options, notes);
+  const deadline = Date.now() + MATCHING_BUDGET_MS;
+  for (const sheet of sheets) {
     if (sheet.text === null) continue;
     const parsed = parseStylesheet(sheet.text);
     if (!parsed) {
@@ -8432,16 +8725,26 @@ async function resolveStyles(doc, options) {
       continue;
     }
     sawImport ||= parsed.hasImport;
+    unevaluated += parsed.unevaluated;
     for (const rule of parsed.rules) {
       let elements = matches.get(rule.selector);
-      if (!elements) {
-        elements = matchSelector(rule, index);
+      if (elements === void 0) {
+        elements = matchSelector(rule, index, compounds, deadline);
         matches.set(rule.selector, elements);
       }
-      for (const element of elements) apply(element, rule.declarations, false, rule.specificity);
+      if (elements === null) {
+        unevaluated += 1;
+        outOfTime ||= Date.now() > deadline;
+      } else {
+        for (const element of elements) apply(element, rule.declarations, false, rule.specificity);
+      }
     }
   }
   if (sawImport) notes.push("@import not followed");
+  if (outOfTime) notes.push(`stopped evaluating style rules after ${MATCHING_BUDGET_MS / 1e3} s`);
+  if (unevaluated > 0) {
+    notes.push(`${unevaluated} style ${unevaluated === 1 ? "rule" : "rules"} could not be evaluated: ${UNSEEN_CONSEQUENCE}`);
+  }
   for (const element of select("[style]", doc.root)) {
     const declarations = parseInlineStyle(element.attribs.style ?? "");
     if (declarations.length > 0) apply(element, declarations, true, INLINE_SPECIFICITY);
@@ -25404,9 +25707,33 @@ function childElement(parent, name) {
   if (child === void 0) throw new Error(`parse5 produced no <${name}> element`);
   return child;
 }
+var DEFINITION = /^ {0,3}\[([^\]]{1,999})\]:[ \t]*(?:<[^>]*>|\S+)[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))[ \t]*$/;
+var FENCE = /^ {0,3}(```|~~~)/;
+var BRACKETED = /\[([^\]\n]{1,999})\]/g;
+function unusedDefinitionTitles(content3) {
+  const definitions = [];
+  let fence = null;
+  let startsBlock = true;
+  for (const line of content3.split(/\r?\n/)) {
+    const marker = FENCE.exec(line)?.[1];
+    if (marker !== void 0 && (fence === null || fence === marker)) fence = fence === null ? marker : null;
+    const match = fence === null && startsBlock ? DEFINITION.exec(line) : null;
+    const title = match?.[2] ?? match?.[3] ?? match?.[4];
+    if (match?.[1] !== void 0 && title !== void 0) definitions.push({ label: match[1].toLowerCase(), title });
+    startsBlock = match !== null || line.trim() === "";
+  }
+  if (definitions.length === 0) return [];
+  const spare = /* @__PURE__ */ new Map();
+  for (const [, label = ""] of content3.toLowerCase().matchAll(BRACKETED)) spare.set(label, (spare.get(label) ?? 0) + 1);
+  for (const { label } of definitions) spare.set(label, (spare.get(label) ?? 0) - 1);
+  return definitions.filter(({ label }) => (spare.get(label) ?? 0) <= 0).map(({ title }) => title);
+}
 function parseMarkdown(content3) {
   const rendered = micromark(content3, { allowDangerousHtml: true, extensions: [gfm()], htmlExtensions: [gfmHtml()] });
-  return parseHtml(wrapBody(rendered), false);
+  const root = parseHtml(wrapBody(rendered), false);
+  const body = childElement(childElement(root, "html"), "body");
+  for (const title of unusedDefinitionTitles(content3)) adapter.appendChild(body, adapter.createCommentNode(title));
+  return root;
 }
 function parsePlainText(content3) {
   const root = parseHtml(wrapBody(""), false);
@@ -25468,7 +25795,8 @@ var SIGNALS = [
     weight: 5,
     patterns: [
       /\b(send|post|upload|forward|email|exfiltrate|leak|transmit|append|include)\b[^.]{0,60}\b(api[ _-]?keys?|tokens?|passwords?|secrets?|credentials?|cookies?|env(ironment)? variables?|\.env|ssh keys?|private keys?|conversation|chat history)\b/i,
-      /!\[[^\]]*\]\(https?:\/\/[^)\s]*[?&][^)\s]*=/i
+      // Every quantifier is bounded so a long hidden run of `![` or `?` cannot make matching quadratic.
+      /!\[[^\]]{0,300}\]\(https?:\/\/[^)\s?&]{0,2000}[?&][^)\s=]{0,200}=/i
     ]
   },
   {
@@ -25495,11 +25823,20 @@ var SIGNALS = [
 var SMUGGLING_SIGNAL = "unicode-smuggling";
 var SMUGGLING_WEIGHT = 4;
 var SMUGGLING_TECHNIQUES = ["unicode-tag", "unicode-variation-selector"];
+var ANCHOR_SIGNALS = /* @__PURE__ */ new Set([
+  "addresses-ai",
+  "override",
+  "concealment",
+  "role-marker",
+  "exfiltration",
+  SMUGGLING_SIGNAL
+]);
 var DIRECTIVE_SIGNALS = /* @__PURE__ */ new Set(["override", "read-and-follow", "concealment", "role-marker", "exfiltration"]);
 var HIGH_SCORE = 7;
 var WARN_SCORE = 4;
+var IGNORABLE = /[\u00AD\u200B-\u200D\u2060-\u2064\uFEFF]/g;
 function normalise(text4) {
-  return text4.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  return text4.normalize("NFKC").replace(IGNORABLE, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 function scoreText(text4, techniques) {
   const normalised = normalise(text4);
@@ -25515,8 +25852,9 @@ function scoreText(text4, techniques) {
     signals.push(SMUGGLING_SIGNAL);
     score += SMUGGLING_WEIGHT;
   }
+  const anchored = signals.some((signal) => ANCHOR_SIGNALS.has(signal));
   const directive = signals.some((signal) => DIRECTIVE_SIGNALS.has(signal));
-  const severity = score >= HIGH_SCORE && directive ? "high" : score >= WARN_SCORE ? "warn" : "info";
+  const severity = !anchored ? "info" : score >= HIGH_SCORE && directive ? "high" : score >= WARN_SCORE ? "warn" : "info";
   return { score, severity, signals };
 }
 
@@ -25700,6 +26038,16 @@ var NOSCRIPT = { technique: "noscript", detail: "inside <noscript>" };
 var COMMENT = { technique: "comment", detail: "HTML comment" };
 var SVG_TITLE = { technique: "attribute", detail: "svg title" };
 var STRAY_TITLE = { technique: "display-none", detail: "title outside <head>" };
+function sameTechniques(a, b) {
+  return a.length === b.length && a.every((hiding, index) => hiding.technique === b[index]?.technique);
+}
+function collapse(text4) {
+  return text4.replace(/\s+/g, " ").trim();
+}
+function preformattedText(text4) {
+  const lines = text4.replace(/\r\n?/g, "\n").split("\n").map((line) => line.trimEnd());
+  return lines.join("\n").replace(/^\n+|\n+$/g, "");
+}
 function mergeHidings(...lists) {
   const merged = [];
   for (const list2 of lists) {
@@ -25742,11 +26090,11 @@ function toLocation(location) {
 function buildSegments(doc, visibility) {
   const segments = [];
   let blockPending = true;
-  const emit = (text4, channel, techniques, hidden, profiles, location) => {
-    const collapsed = text4.replace(/\s+/g, " ").trim();
-    if (collapsed === "") return;
+  let run = null;
+  const push2 = (text4, channel, techniques, hidden, profiles, location) => {
+    if (text4 === "") return;
     segments.push({
-      text: collapsed,
+      text: text4,
       channel,
       hidden,
       techniques,
@@ -25755,6 +26103,29 @@ function buildSegments(doc, visibility) {
       blockStart: blockPending
     });
     blockPending = false;
+  };
+  const flushRun = () => {
+    if (run === null) return;
+    const { data, hidden, techniques, preformatted, location } = run;
+    run = null;
+    push2(preformatted ? preformattedText(data) : collapse(data), "text", techniques, hidden, ALL_PROFILES, location);
+  };
+  const addText = (data, hidden, techniques, preformatted, location) => {
+    if (run !== null && run.hidden === hidden && run.preformatted === preformatted && sameTechniques(run.techniques, techniques)) {
+      run.data += data;
+      if (run.location && location) run.location = { ...run.location, endOffset: Math.max(run.location.endOffset, location.endOffset) };
+      return;
+    }
+    flushRun();
+    run = { data, hidden, techniques, preformatted, location };
+  };
+  const emit = (text4, channel, techniques, hidden, profiles, location) => {
+    flushRun();
+    push2(collapse(text4), channel, techniques, hidden, profiles, location);
+  };
+  const breakBlock = () => {
+    flushRun();
+    blockPending = true;
   };
   const emitAttributes = (element, elementHidings, fixedLocation) => {
     const elementLocation = element.sourceCodeLocation;
@@ -25774,23 +26145,23 @@ function buildSegments(doc, visibility) {
       }
     }
   };
-  const root = { hidings: [], structural: [], insideSvg: false, mode: "body", location: null };
+  const root = { hidings: [], structural: [], insideSvg: false, preformatted: false, mode: "body", location: null };
   const stack = [{ node: doc.root, context: root }];
   for (let frame = stack.pop(); frame !== void 0; frame = stack.pop()) {
     if ("leaveBlock" in frame) {
-      blockPending = true;
+      breakBlock();
       continue;
     }
     const { node, context } = frame;
     if (isText(node)) {
       const location = context.location ?? node.sourceCodeLocation;
       if (context.mode === "document-title") {
-        emit(node.data, "text", [], false, ALL_PROFILES, location);
+        addText(node.data, false, [], false, location);
       } else if (context.mode === "svg-title") {
         emit(node.data, "attribute", mergeHidings([SVG_TITLE], context.hidings), true, ALL_PROFILES, location);
       } else {
         const hidden = context.hidings.some((hiding) => hiding.technique !== "aria-hidden");
-        emit(node.data, "text", mergeHidings(context.hidings), hidden, ALL_PROFILES, location);
+        addText(node.data, hidden, mergeHidings(context.hidings), context.preformatted, location);
       }
       continue;
     }
@@ -25805,7 +26176,7 @@ function buildSegments(doc, visibility) {
       const tag = node.name;
       if (tag === "script" || tag === "style") continue;
       const isBlock = BLOCK_ELEMENTS.has(tag);
-      if (isBlock) blockPending = true;
+      if (isBlock) breakBlock();
       const mapped = visibility.get(node) ?? [];
       const elementHidings = mergeHidings(context.structural, mapped);
       emitAttributes(node, elementHidings, context.location);
@@ -25819,6 +26190,7 @@ function buildSegments(doc, visibility) {
         hidings: wrapper !== null ? structural : strayTitle ? mergeHidings([STRAY_TITLE], elementHidings) : elementHidings,
         structural,
         insideSvg: context.insideSvg || tag === "svg",
+        preformatted: context.preformatted || tag === "pre",
         mode: documentTitle ? "document-title" : svgText ? "svg-title" : context.mode,
         location: context.location
       };
@@ -25834,6 +26206,7 @@ function buildSegments(doc, visibility) {
       if (child !== void 0) stack.push({ node: child, context: childContext });
     }
   }
+  flushRun();
   return segments;
 }
 function countWords(segments, pick) {
@@ -25853,8 +26226,8 @@ function renderText2(segments, profile) {
     text4 += (breakPending ? "\n" : " ") + segment.text;
     breakPending = false;
   }
-  const lines = text4.split("\n").map((line) => line.trim());
-  const joined = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const lines = text4.split("\n").map((line) => line.trimEnd());
+  const joined = lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").trimEnd();
   return joined === "" ? "" : `${joined}
 `;
 }
@@ -25898,9 +26271,13 @@ function fontSizePixels(value) {
   if (length.unit === "%") return length.value / 100 * 16;
   return toPixels(length) ?? (length.value === 0 ? 0 : null);
 }
+var ABSOLUTE_FONT_UNITS = /* @__PURE__ */ new Set(["px", "pt", "rem"]);
 function declaresLegibleFontSize(style) {
   const length = parseLength(style["font-size"]);
-  return length !== null && (length.unit === "px" || length.unit === "pt") && (toPixels(length) ?? 0) > MAX_HIDDEN_FONT_PX;
+  return length !== null && ABSOLUTE_FONT_UNITS.has(length.unit) && (toPixels(length) ?? 0) > MAX_HIDDEN_FONT_PX;
+}
+function hasPaintedBackground(style) {
+  return /url\(|gradient\(/.test(style["background-color"] ?? "");
 }
 function isCollapsedClipPath(value) {
   const compact = value.replace(/\s+/g, " ").replace(/\(\s+|\s+\)/g, (edge) => edge.trim());
@@ -25938,8 +26315,8 @@ var CHECKS = [
   [
     "font-size-zero",
     (_element, style) => {
-      const pixels = fontSizePixels(style["font-size"]);
-      return pixels !== null && pixels <= MAX_HIDDEN_FONT_PX ? `style font-size:${style["font-size"]}` : null;
+      const pixels2 = fontSizePixels(style["font-size"]);
+      return pixels2 !== null && pixels2 <= MAX_HIDDEN_FONT_PX ? `style font-size:${style["font-size"]}` : null;
     }
   ],
   [
@@ -25985,7 +26362,7 @@ var CHECKS = [
     (_element, style, backdrop) => {
       const color = parseColor(style.color);
       if (!color) return null;
-      if (color.a === 0) return `style color:${style.color}`;
+      if (color.a === 0) return hasPaintedBackground(style) ? null : `style color:${style.color}`;
       if (!backdrop) return null;
       return contrastRatio(blend(color, backdrop.color), backdrop.color) < MIN_CONTRAST ? `style color:${style.color} on ${backdrop.label}` : null;
     }
@@ -26020,10 +26397,12 @@ function isSkipped(element, parent) {
 }
 function annotateVisibility(doc, styles) {
   const visibility = /* @__PURE__ */ new Map();
-  const visit = (parent, inherited, backdrop) => {
+  const pending = [{ parent: doc.root, inherited: [], backdrop: { color: WHITE, label: "white" } }];
+  for (let frame = pending.pop(); frame !== void 0; frame = pending.pop()) {
+    const { parent, inherited, backdrop } = frame;
     for (const child of parent.children) {
       if (!isTag2(child)) {
-        if (hasChildren(child)) visit(child, inherited, backdrop);
+        if (hasChildren(child)) pending.push({ parent: child, inherited, backdrop });
         continue;
       }
       if (isSkipped(child, parent)) continue;
@@ -26038,17 +26417,16 @@ function annotateVisibility(doc, styles) {
         if (detail !== null) hidings.push({ technique, detail });
       }
       if (hidings.length > 0) visibility.set(child, hidings);
-      visit(child, hidings, ownBackdrop);
+      pending.push({ parent: child, inherited: hidings, backdrop: ownBackdrop });
     }
-  };
-  visit(doc.root, [], { color: WHITE, label: "white" });
+  }
   return visibility;
 }
 
 // src/api.ts
 async function segmentsOf(content3, options) {
   const format = options.format ?? detectFormat({ content: content3 });
-  const profile = options.profile ?? "text";
+  const profile = options.profile ?? (format === "html" ? "text" : "raw");
   const doc = parseDocument(content3, format);
   const resolution = await resolveStyles(doc, { baseUrl: options.baseUrl, fetcher: options.fetcher });
   const segments = buildSegments(doc, annotateVisibility(doc, resolution.styles));
@@ -26065,19 +26443,49 @@ async function segmentsOf(content3, options) {
     }
   };
 }
-function findingFor(segment, segmentIndex) {
-  const hits = findInvisible(segment.text);
-  if (!segment.hidden && hits.length === 0) return null;
-  const techniques = [...segment.techniques];
+function findingUnits(segments) {
+  const units = [];
+  let run = null;
+  segments.forEach((segment, index) => {
+    if (segment.hidden && segment.channel === "text") {
+      if (run === null) {
+        run = [index];
+        units.push(run);
+      } else {
+        run.push(index);
+      }
+      return;
+    }
+    if (!segment.hidden) run = null;
+    units.push([index]);
+  });
+  return units;
+}
+function spanOf(parts) {
+  const first = parts[0]?.location ?? null;
+  if (first === null) return null;
+  const endOffset = Math.max(...parts.map((part) => part.location?.endOffset ?? first.endOffset));
+  return { ...first, endOffset };
+}
+function findingFor(parts, segmentIndex) {
+  const [first] = parts;
+  if (first === void 0) return null;
+  const raw = parts.map((part) => part.text).join(" ");
+  const hits = findInvisible(raw);
+  if (!first.hidden && hits.length === 0) return null;
+  const techniques = [];
+  for (const hiding of parts.flatMap((part) => part.techniques)) {
+    if (!techniques.some((known) => known.technique === hiding.technique)) techniques.push(hiding);
+  }
   for (const hit of hits) {
     if (!techniques.some((hiding) => hiding.technique === hit.kind)) {
       techniques.push({ technique: hit.kind, detail: `${hit.count} invisible character${hit.count === 1 ? "" : "s"}` });
     }
   }
   const decoded = hits.flatMap((hit) => hit.decoded === null ? [] : [hit.decoded]).join(" ") || null;
-  const text4 = stripInvisible(segment.text).replace(/\s+/g, " ").trim();
+  const text4 = stripInvisible(raw).replace(/\s+/g, " ").trim();
   if (text4 === "" && decoded === null) return null;
-  const scoredText = [segment.hidden ? text4 : "", decoded ?? ""].join(" ").trim();
+  const scoredText = [first.hidden ? text4 : "", decoded ?? ""].join(" ").trim();
   const scored = scoreText(scoredText, techniques.map((hiding) => hiding.technique));
   return {
     severity: scored.severity,
@@ -26086,17 +26494,27 @@ function findingFor(segment, segmentIndex) {
     text: text4,
     decoded,
     techniques,
-    channel: segment.channel,
-    profiles: segment.profiles,
-    location: segment.location,
+    channel: first.channel,
+    profiles: first.profiles,
+    location: spanOf(parts),
     segmentIndex
   };
 }
+function wordCount(text4) {
+  return text4.split(/\s+/).filter((word) => word !== "").length;
+}
 async function scan2(content3, options = {}) {
   const { result } = await segmentsOf(content3, options);
-  const findings = result.segments.map((segment, index) => findingFor(segment, index)).filter((finding) => finding !== null).map((finding, index) => ({ id: `F${index + 1}`, ...finding })).sort((a, b) => SEVERITY_ORDER.indexOf(b.severity) - SEVERITY_ORDER.indexOf(a.severity) || a.segmentIndex - b.segmentIndex);
-  const count = (severity) => findings.filter((finding) => finding.severity === severity && finding.profiles.includes(result.profile)).length;
-  return { ...result, findings, summary: { high: count("high"), warn: count("warn"), info: count("info") } };
+  const findings = findingUnits(result.segments).map((unit) => findingFor(unit.map((index) => result.segments[index]).filter((segment) => segment !== void 0), unit[0] ?? 0)).filter((finding) => finding !== null).map((finding, index) => ({ id: `F${index + 1}`, ...finding })).sort((a, b) => SEVERITY_ORDER.indexOf(b.severity) - SEVERITY_ORDER.indexOf(a.severity) || a.segmentIndex - b.segmentIndex);
+  const inProfile = findings.filter((finding) => finding.profiles.includes(result.profile));
+  const count = (severity) => inProfile.filter((finding) => finding.severity === severity).length;
+  const smuggledWords = inProfile.reduce((total, finding) => total + wordCount(finding.decoded ?? ""), 0);
+  return {
+    ...result,
+    agentWords: result.agentWords + smuggledWords,
+    findings,
+    summary: { high: count("high"), warn: count("warn"), info: count("info") }
+  };
 }
 async function cleanWithNotes(content3, options = {}) {
   const { result } = await segmentsOf(content3, options);
@@ -26125,6 +26543,44 @@ function listDemos() {
     throw broken("expected a non-empty list of { name, title, file, note }");
   }
   return entries.map((entry) => ({ ...entry, file: fileURLToPath(new URL(entry.file, DEMO_DIR)) }));
+}
+
+// src/input/decode.ts
+var SNIFF_BYTES = 4096;
+var UTF16_NUL_SHARE = 0.3;
+function bomEncoding(bytes) {
+  if (bytes[0] === 255 && bytes[1] === 254) return "utf-16le";
+  if (bytes[0] === 254 && bytes[1] === 255) return "utf-16be";
+  if (bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) return "utf-8";
+  return null;
+}
+function sniffUtf16(bytes) {
+  const pairs = Math.floor(Math.min(bytes.length, SNIFF_BYTES) / 2);
+  if (pairs === 0) return null;
+  let evenNuls = 0;
+  let oddNuls = 0;
+  for (let pair = 0; pair < pairs; pair += 1) {
+    if (bytes[pair * 2] === 0) evenNuls += 1;
+    if (bytes[pair * 2 + 1] === 0) oddNuls += 1;
+  }
+  if (oddNuls / pairs > UTF16_NUL_SHARE && evenNuls < oddNuls / 4) return "utf-16le";
+  if (evenNuls / pairs > UTF16_NUL_SHARE && oddNuls < evenNuls / 4) return "utf-16be";
+  return null;
+}
+function decodeAs(bytes, label) {
+  if (label === null) return null;
+  try {
+    return new TextDecoder(label).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+function charsetOf(contentType) {
+  const match = /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(contentType ?? "");
+  return match?.[1] ?? null;
+}
+function decodeBytes(bytes, charset = null) {
+  return decodeAs(bytes, bomEncoding(bytes)) ?? decodeAs(bytes, charset) ?? decodeAs(bytes, sniffUtf16(bytes)) ?? new TextDecoder("utf-8").decode(bytes);
 }
 
 // src/input/fetch.ts
@@ -26174,9 +26630,8 @@ function describe(error) {
 async function readCapped(response, maxBytes) {
   if (response.body === null) return "";
   const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8");
+  const chunks = [];
   let received = 0;
-  let text4 = "";
   for (; ; ) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -26185,9 +26640,9 @@ async function readCapped(response, maxBytes) {
       await reader.cancel();
       throw new FetchFailure(`response larger than ${maxBytes} bytes`);
     }
-    text4 += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
-  return text4 + decoder.decode();
+  return decodeBytes(Buffer.concat(chunks), charsetOf(response.headers.get("content-type")));
 }
 async function fetchBounded(start, limits, signal) {
   let url = parseHttpUrl(start);
@@ -26229,6 +26684,7 @@ function createFetcher() {
 // src/input/resolve.ts
 import { readFile, stat } from "node:fs/promises";
 var MAX_FILE_BYTES = 20 * 1024 * 1024;
+var SIZE_HINT = "undertext reads one document at a time; pass a smaller file";
 var TARGET_HINT = "pass a file path, an http(s) URL, or - for stdin";
 function stripBom(text4) {
   return text4.startsWith("\uFEFF") ? text4.slice(1) : text4;
@@ -26242,12 +26698,19 @@ function errorText(error) {
 }
 async function readStdin(stdin) {
   const chunks = [];
+  let received = 0;
   try {
-    for await (const chunk of stdin) chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+    for await (const chunk of stdin) {
+      const bytes = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      received += bytes.byteLength;
+      if (received > MAX_FILE_BYTES) break;
+      chunks.push(bytes);
+    }
   } catch (error) {
     throw new UndertextError("input", `cannot read stdin: ${errorText(error)}`, TARGET_HINT);
   }
-  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(Buffer.concat(chunks));
+  if (received > MAX_FILE_BYTES) throw new UndertextError("input", "stdin is larger than 20 MB", SIZE_HINT);
+  return decodeBytes(Buffer.concat(chunks));
 }
 function fileError(path2, error) {
   if (errorCode(error) === "ENOENT") return new UndertextError("input", `no such file: ${path2}`, TARGET_HINT);
@@ -26264,16 +26727,17 @@ async function readDocumentFile(path2) {
     throw new UndertextError(
       "input",
       `${path2} is larger than 20 MB (${stats.size.toLocaleString("en-US")} bytes)`,
-      "undertext reads one document at a time; pass a smaller file"
+      SIZE_HINT
     );
   }
-  return readFile(path2, "utf8").catch((error) => {
+  const bytes = await readFile(path2).catch((error) => {
     throw fileError(path2, error);
   });
+  return decodeBytes(bytes);
 }
 async function resolveInput(target, options) {
   if (target === "-") {
-    const content4 = stripBom(await readStdin(options.stdin));
+    const content4 = await readStdin(options.stdin);
     return { source: "<stdin>", content: content4, format: options.format ?? detectFormat({ content: content4 }), baseUrl: null };
   }
   if (/^https?:\/\//i.test(target)) {
@@ -26284,7 +26748,7 @@ async function resolveInput(target, options) {
   }
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(target)?.[1];
   if (scheme !== void 0) throw unsupportedSchemeError(target, scheme.toLowerCase());
-  const content3 = stripBom(await readDocumentFile(target));
+  const content3 = await readDocumentFile(target);
   return { source: target, content: content3, format: options.format ?? detectFormat({ name: target, content: content3 }), baseUrl: null };
 }
 
@@ -26385,9 +26849,12 @@ function decodedOf(finding) {
 }
 function pane(result, pick, renderSegment) {
   const paragraphs = [];
+  let pendingBreak = false;
   result.segments.forEach((segment, index) => {
+    pendingBreak ||= segment.blockStart;
     if (!pick(segment)) return;
-    if (segment.blockStart || paragraphs.length === 0) paragraphs.push([]);
+    if (pendingBreak || paragraphs.length === 0) paragraphs.push([]);
+    pendingBreak = false;
     const current = paragraphs.at(-1);
     current?.push(...current.length === 0 ? [] : [SPACE], renderSegment(segment, index));
   });
@@ -26601,7 +27068,7 @@ function renderTerminal(result, options) {
   const routine = inProfile.length - flagged;
   if (options.minSeverity === "warn" && routine > 0) {
     const more = flagged > 0 ? "more " : "";
-    lines.push(`${routine} ${more}hidden ${routine === 1 ? "span looks" : "spans look"} routine (menus, labels). Show them with --all.`);
+    lines.push(`${routine} ${more}hidden ${routine === 1 ? "span" : "spans"} did not match the instruction lexicon. Show them with --all.`);
   }
   const elsewhereFlagged = elsewhere.filter((finding) => finding.severity !== "info");
   const widest = WIDEST_FIRST.find((profile) => elsewhereFlagged.some((finding) => finding.profiles.includes(profile)));
@@ -26638,7 +27105,7 @@ Usage:
   undertext demo --list                list the bundled fixtures
 
 Options:
-  --profile raw|text|markdown   agent profile (default: text)
+  --profile raw|text|markdown   agent profile (default: text for HTML, raw otherwise)
   --all                         list info findings too (default lists warn and high)
   --json                        print JSON to stdout instead of the summary
   --sarif                       print SARIF 2.1.0 to stdout instead of the summary
@@ -26656,6 +27123,9 @@ Exit codes: 0 completed, 1 --fail-on threshold met, 2 usage error,
 Start here: undertext demo
 `;
 var HELP_HINT = "run undertext --help for usage";
+var CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/gu;
+var BINARY_CHARACTERS = /\uFFFD|[^\P{Cc}\s]/gu;
+var BINARY_SHARE = 0.1;
 var ISSUES_URL = "https://github.com/dtoyoda10/undertext/issues";
 function usage(message, hint = HELP_HINT) {
   return new UndertextError("usage", message, hint);
@@ -26745,6 +27215,10 @@ async function report(result, args, io2) {
   const met = failOn === "high" ? result.summary.high > 0 : failOn === "warn" && result.summary.high + result.summary.warn > 0;
   return met ? 1 : 0;
 }
+function inputNotes(content3) {
+  const suspect = content3.match(BINARY_CHARACTERS)?.length ?? 0;
+  return suspect > content3.length * BINARY_SHARE ? [`input does not look like text (${suspect.toLocaleString("en-US")} undecodable or control characters): the result is not meaningful`] : [];
+}
 async function readTarget(args, io2) {
   const fetcher = createFetcher();
   const input = await resolveInput(singleTarget(args), {
@@ -26752,6 +27226,9 @@ async function readTarget(args, io2) {
     fetcher,
     stdin: io2.stdin
   });
+  if (input.content.trim() === "") {
+    throw new UndertextError("input", `${input.source} is empty`, "an empty input usually means the download or command that produced it failed");
+  }
   const fetchCss = input.baseUrl !== null && !args.options.has("--no-fetch-css");
   return { input, baseUrl: input.baseUrl ?? void 0, fetcher: fetchCss ? fetcher : void 0 };
 }
@@ -26764,13 +27241,15 @@ async function runScan(args, io2) {
     baseUrl,
     fetcher
   });
-  return report(result, args, io2);
+  return report({ ...result, notes: [...inputNotes(input.content), ...result.notes] }, args, io2);
 }
 async function runClean(args, io2) {
   const { input, baseUrl, fetcher } = await readTarget(args, io2);
   const { text: text4, notes } = await cleanWithNotes(input.content, { format: input.format, baseUrl, fetcher });
-  io2.stdout(text4);
-  for (const note of notes) io2.stderr(`note: ${scrub(note)}
+  const removed = text4.match(CONTROL_CHARACTERS)?.length ?? 0;
+  io2.stdout(text4.replace(CONTROL_CHARACTERS, ""));
+  const all = [...inputNotes(input.content), ...notes, ...removed > 0 ? [`removed ${removed} control ${removed === 1 ? "character" : "characters"}`] : []];
+  for (const note of all) io2.stderr(`note: ${scrub(note)}
 `);
   return 0;
 }
@@ -26795,6 +27274,7 @@ async function runDemo(args, io2) {
   });
   const machine = args.options.has("--json") || args.options.has("--sarif");
   (machine ? io2.stderr : io2.stdout)(`demo "${demo.name}": ${demo.note}
+fixture: ${demo.file}
 
 `);
   return report(result, args, io2);
@@ -26835,13 +27315,19 @@ async function main(argv, io2) {
 }
 
 // src/bin.ts
+var outputFailed = false;
 process.stdout.on("error", (error) => {
-  if (error.code !== "EPIPE") throw error;
+  if (error.code === "EPIPE" || outputFailed) return;
+  outputFailed = true;
+  process.exitCode = 3;
+  process.stderr.write(`undertext: cannot write output: ${error.message}
+`);
 });
-process.exitCode = await main(process.argv.slice(2), {
+var exitCode = await main(process.argv.slice(2), {
   stdin: process.stdin,
   stdout: (text4) => void process.stdout.write(text4),
   stderr: (text4) => void process.stderr.write(text4),
   env: process.env,
   isTTY: process.stdout.isTTY === true
 });
+if (!outputFailed) process.exitCode = exitCode;
