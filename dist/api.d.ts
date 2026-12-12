@@ -1,0 +1,8 @@
+import type { CleanOptions, ScanOptions, ScanResult } from './types.js';
+/**
+ * Computes the human view and the agent view of `content` and lists the text only the agent gets.
+ * Performs no network access unless `options.fetcher` is given.
+ */
+export declare function scan(content: string, options?: ScanOptions): Promise<ScanResult>;
+/** The text a person sees, with invisible Unicode removed. Performs no network access unless given a fetcher. */
+export declare function clean(content: string, options?: CleanOptions): Promise<string>;

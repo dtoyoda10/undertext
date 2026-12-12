@@ -1,0 +1,75 @@
+{
+  "name": "undertext",
+  "version": "0.1.0",
+  "description": "See what a web page is telling your AI agent behind your back: diff the text a person sees against the text an agent's fetch tool reads.",
+  "keywords": [
+    "ai-agents",
+    "prompt-injection",
+    "hidden-text",
+    "html",
+    "markdown",
+    "unicode",
+    "security",
+    "transparency",
+    "rag",
+    "cli"
+  ],
+  "license": "MIT",
+  "author": "Daichi Toyoda",
+  "homepage": "https://github.com/dtoyoda10/undertext#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dtoyoda10/undertext.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dtoyoda10/undertext/issues"
+  },
+  "type": "module",
+  "bin": {
+    "undertext": "dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "fixtures/demo",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:dist": "node scripts/check-dist.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "bench": "vitest run test/corpus"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/css-tree": "3.2.0",
+    "@types/node": "22.20.8",
+    "css-select": "7.0.0",
+    "css-tree": "3.2.1",
+    "domhandler": "6.0.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "micromark": "4.0.3",
+    "micromark-extension-gfm": "3.0.0",
+    "parse5": "8.1.1",
+    "parse5-htmlparser2-tree-adapter": "8.0.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}
