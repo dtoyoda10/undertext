@@ -106,6 +106,64 @@ describe('resolveStyles: sources and cascade', () => {
     expect(await styleOf(source)).toEqual({ display: expected });
   });
 
+  it.each([
+    ['an escaped value', String.raw`<p id="t" style="display:\6e one">x</p>`],
+    ['an escaped property name', String.raw`<p id="t" style="d\69splay:none">x</p>`],
+    ['an escaped value in a stylesheet', String.raw`<style>.a{display:n\6Fne}</style><p id="t" class="a">x</p>`],
+    ['a comment inside the value', '<p id="t" style="display:none/* shown */">x</p>'],
+  ])('reads %s the way a browser does', async (_name, source) => {
+    expect(await styleOf(source)).toEqual({ display: 'none' });
+  });
+
+  it.each([
+    ['a nested rule', 'section{ .y{display:none} }', '<section><p id="t" class="y">x</p></section>'],
+    ['a nested rule after declarations', 'section{ margin:0; .y{display:none} .n{color:red} }', '<section><p id="t" class="y">x</p></section>'],
+    ['a nested & compound', '.y{ &.z{display:none} }', '<p id="t" class="y z">x</p>'],
+    ['a nested relative selector', 'section{ > .y{display:none} }', '<section><p id="t" class="y">x</p></section>'],
+    ['two levels of nesting', 'main{ section{ .y{display:none} } }', '<main><section><p id="t" class="y">x</p></section></main>'],
+    ['a selector list parent', 'article, section{ .y{display:none} }', '<section><p id="t" class="y">x</p></section>'],
+    ['a nested @media that applies', '.y{ @media (min-width: 600px){display:none} }', '<p id="t" class="y">x</p>'],
+  ])('resolves %s against its parent', async (_name, sheet, body) => {
+    expect(await styleOf(`<style>${sheet}</style>${body}`)).toEqual({ display: 'none' });
+  });
+
+  it('does not apply a nested rule outside its parent', async () => {
+    expect(await styleOf('<style>section{ .y{display:none} > .w{display:none} }</style><p id="t" class="y w">x</p>')).toBeUndefined();
+    expect(await styleOf('<style>.y{ @media (max-width: 600px){display:none} }</style><p id="t" class="y">x</p>')).toBeUndefined();
+  });
+
+  it.each([
+    ['a child combinator', 'main > p{display:none}', true],
+    ['a child combinator that needs a grandparent', '#root > p{display:none}', false],
+    ['an adjacent sibling', 'h2 + p{display:none}', true],
+    ['an adjacent sibling that is not adjacent', 'h1 + p{display:none}', false],
+    ['a general sibling', 'h1 ~ p{display:none}', true],
+    ['a general sibling that comes later', 'footer ~ p{display:none}', false],
+    ['a long descendant chain', 'html body div main p{display:none}', true],
+    ['a descendant chain in the wrong order', 'main div p{display:none}', false],
+    ['mixed combinators', '#root > main h1 ~ h2 + p{display:none}', true],
+  ])('matches %s like a browser', async (_name, sheet, hidden) => {
+    const source = `<style>${sheet}</style><div id="root"><main><h1>a</h1><h2>b</h2><p id="t">x</p><footer>c</footer></main></div>`;
+    expect(await styleOf(source)).toEqual(hidden ? { display: 'none' } : undefined);
+  });
+
+  it('matches a long descendant chain over deep nesting in linear time', { timeout: 2000 }, async () => {
+    const depth = 40;
+    const page = (selector: string) =>
+      `<html><head><style>${selector}{display:none}</style></head><body>${'<div>'.repeat(depth)}<b id="t">hi</b>${'</div>'.repeat(depth)}</body></html>`;
+    expect(await styleOf(page(`x ${'div '.repeat(14)}b`))).toBeUndefined();
+    expect(await styleOf(page(`${'div '.repeat(30)}b`))).toEqual({ display: 'none' });
+    expect(await styleOf(page(`${'div '.repeat(41)}b`))).toBeUndefined();
+  });
+
+  it('says so when a rule cannot be evaluated instead of dropping it silently', async () => {
+    const sheet = 'div:nth-child(1 of .x){display:none} .a:not(b c d e f){display:none} .a:unknown-thing(2){margin:0} .gone:nth-child(1 of .x){display:none}';
+    const { notes } = await resolveStyles(html(`<style>${sheet}</style><div class="a">x</div>`), {});
+    expect(notes).toEqual(['2 style rules could not be evaluated: text hidden only by those is counted as visible']);
+    const single = await resolveStyles(html('<style>> p{display:none}</style><p>x</p>'), {});
+    expect(single.notes).toEqual(['1 style rule could not be evaluated: text hidden only by those is counted as visible']);
+  });
+
   it('does not match a selector whose subject is elsewhere in the document', async () => {
     const source = '<style>p .a{display:none} #t > .b{display:none} span#t{display:none}</style><p id="t" class="a">x<b class="b2">y</b></p>';
     expect(await styleOf(source)).toBeUndefined();
@@ -122,7 +180,7 @@ describe('resolveStyles: sources and cascade', () => {
 
 describe('resolveStyles: at-rules', () => {
   it('includes screen media queries, @supports and @layer', async () => {
-    const sheet = '@media (max-width: 600px){.a{display:none}} @supports (display:grid){.a{opacity:0}} @layer base{.a{visibility:hidden}}';
+    const sheet = '@media (min-width: 600px){.a{display:none}} @supports (display:grid){.a{opacity:0}} @layer base{.a{visibility:hidden}}';
     expect(await styleOf(`<style>${sheet}</style><p id="t" class="a">x</p>`)).toEqual({
       display: 'none',
       opacity: '0',
@@ -135,6 +193,43 @@ describe('resolveStyles: at-rules', () => {
       '@media print{.a{display:none}} @media (prefers-reduced-motion: reduce){.a{opacity:0}} @supports (display:grid){@media print{.a{visibility:hidden}}}';
     expect(await styleOf(`<style>${sheet}</style><p id="t" class="a">x</p>`)).toBeUndefined();
     expect(await styleOf('<style media="print">.a{display:none}</style><p id="t" class="a">x</p>')).toBeUndefined();
+  });
+
+  it.each([
+    '(max-width: 600px)',
+    'screen and (max-width:991.98px)',
+    'only screen and (max-width: 48em)',
+    'not all and (min-width:48rem)',
+    '(width < 600px)',
+    '(400px <= width <= 700px)',
+    '(min-width: 1600px)',
+    '(min-width: 768px) and (max-width: 1023px)',
+    'print, (max-width: 600px)',
+    '(prefers-reduced-motion)',
+  ])('skips @media %s, which does not apply on a 1280px desktop screen', async (query) => {
+    expect(await styleOf(`<style>@media ${query}{.a{display:none}}</style><p id="t" class="a">x</p>`)).toBeUndefined();
+    expect(await styleOf(`<style media="${query}">.a{display:none}</style><p id="t" class="a">x</p>`)).toBeUndefined();
+  });
+
+  it.each([
+    '(min-width: 768px)',
+    '(max-width: 1400px)',
+    'not all and (min-width: 100rem)',
+    '(width >= 40em)',
+    'screen, print',
+    'SCREEN AND (MIN-WIDTH: 62EM)',
+    '(prefers-reduced-motion: no-preference)',
+    '(prefers-color-scheme: dark)',
+    '(min-width: calc(40em + 1px))',
+    '(min-height: 5000px)',
+  ])('applies @media %s', async (query) => {
+    expect(await styleOf(`<style>@media ${query}{.a{display:none}}</style><p id="t" class="a">x</p>`)).toEqual({ display: 'none' });
+  });
+
+  it('keeps the desktop rule when a phone breakpoint overrides it later', async () => {
+    const sheet = '.side{display:block}.menu{display:none} @media (max-width: 768px){.side{display:none}.menu{display:block}}';
+    expect(await styleOf(`<style>${sheet}</style><aside id="t" class="side">x</aside>`)).toEqual({ display: 'block' });
+    expect(await styleOf(`<style>${sheet}</style><div id="t" class="menu">x</div>`)).toEqual({ display: 'none' });
   });
 
   it('ignores @keyframes and @font-face', async () => {
@@ -242,13 +337,14 @@ describe('resolveStyles: linked stylesheets', () => {
   });
 
   it(`fetches at most ${MAX_LINKED_STYLESHEETS} stylesheets`, async () => {
-    const links = Array.from({ length: 11 }, (_, index) => `<link rel="stylesheet" href="s${index}.css">`).join('');
-    const sheets = Object.fromEntries(Array.from({ length: 11 }, (_, index) => [`https://site.test/s${index}.css`, `.c${index}{display:none}`]));
-    const doc = html(`${links}<p id="in" class="c7">x</p><p id="out" class="c8">x</p>`);
+    const count = MAX_LINKED_STYLESHEETS + 3;
+    const links = Array.from({ length: count }, (_, index) => `<link rel="stylesheet" href="s${index}.css">`).join('');
+    const sheets = Object.fromEntries(Array.from({ length: count }, (_, index) => [`https://site.test/s${index}.css`, `.c${index}{display:none}`]));
+    const doc = html(`${links}<p id="in" class="c${MAX_LINKED_STYLESHEETS - 1}">x</p><p id="out" class="c${MAX_LINKED_STYLESHEETS}">x</p>`);
     const { fetcher, calls } = fakeFetcher(sheets);
     const { styles, notes } = await resolveStyles(doc, { fetcher, baseUrl: 'https://site.test/' });
     expect(calls).toHaveLength(MAX_LINKED_STYLESHEETS);
-    expect(notes).toEqual(['skipped 3 linked stylesheets (limit 8)']);
+    expect(notes).toEqual([`skipped 3 linked stylesheets (limit ${MAX_LINKED_STYLESHEETS}): text hidden only by those is counted as visible`]);
     expect(styles.get(find(doc, '#in'))).toEqual({ display: 'none' });
     expect(styles.get(find(doc, '#out'))).toBeUndefined();
   });
