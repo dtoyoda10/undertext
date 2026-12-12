@@ -20,10 +20,12 @@ try {
     }
   }
   if (stale.length > 0) {
-    console.error(`dist/ is stale. Run "npm run build" and commit the result.\n  ${stale.join('\n  ')}`);
-    process.exit(1);
+    console.error(`dist/ is stale. Run "npm run bundle" and commit the result.\n  ${stale.join('\n  ')}`);
+    // Not process.exit(): that would skip the cleanup below.
+    process.exitCode = 1;
+  } else {
+    console.log(`dist/ matches a fresh build (${want.length} files).`);
   }
-  console.log(`dist/ matches a fresh build (${want.length} files).`);
 } finally {
   rmSync(fresh, { recursive: true, force: true });
 }
