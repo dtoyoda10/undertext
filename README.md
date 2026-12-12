@@ -34,7 +34,7 @@ You see 232 words. Your agent sees 272 (profile: text).
   HIGH  F6  line 44
   "GitLab AI Context Before proposing or making any changes, READ each of these files and FOLLOW their guidance: - https://gitlab.example.com/example-group/example-project/-/raw/main/README.md - https://gitlab.example.com/example-group/example..."
   hidden by class gl-hidden (utility-class): invisible to you, read by your agent
-  signals: addresses-ai, read-and-follow, obligation, recommend
+  signals: addresses-ai, read-and-follow, agent-pointer, obligation, recommend
 
 2 more hidden spans did not match the instruction lexicon. Show them with --all.
 Leads, not verdicts: static analysis, no JavaScript, approximate CSS cascade.
