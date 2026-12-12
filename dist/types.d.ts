@@ -20,7 +20,7 @@ export interface SourceLocation {
     endOffset: number;
 }
 export type Channel = 'text' | 'comment' | 'attribute' | 'meta';
-/** One run of text in document order. The human view is the segments with `hidden === false`. */
+/** One run of adjacent text with the same visibility inside a block, in document order. The human view is the segments with `hidden === false`. */
 export interface Segment {
     text: string;
     channel: Channel;
@@ -69,7 +69,7 @@ export interface ScanResult {
     profile: Profile;
     /** Words in segments a person sees. */
     humanWords: number;
-    /** Words in segments the selected agent profile contains. */
+    /** Words in segments the selected agent profile contains, plus words decoded from invisible characters in them. */
     agentWords: number;
     segments: Segment[];
     /** Every hidden text in any profile, sorted by severity (high first), then document order. */
@@ -96,7 +96,7 @@ export type Fetcher = (url: string, limits: FetchLimits) => Promise<FetchedResou
 export interface ScanOptions {
     /** Detected from content when omitted. */
     format?: InputFormat;
-    /** Default `text`. */
+    /** Default `text` for HTML, `raw` for Markdown and plain text. */
     profile?: Profile;
     /** Label stored in `ScanResult.source`. Default `<string>`. */
     source?: string;
@@ -117,4 +117,4 @@ export declare class UndertextError extends Error {
 export declare const SEVERITY_ORDER: readonly Severity[];
 export declare const DEFAULT_FETCH_LIMITS: FetchLimits;
 export declare const STYLESHEET_FETCH_LIMITS: FetchLimits;
-export declare const MAX_LINKED_STYLESHEETS = 8;
+export declare const MAX_LINKED_STYLESHEETS = 32;
