@@ -1,6 +1,6 @@
 import type { ScanResult } from '../types.js';
+import { VERSION } from '../version.js';
 
 export function renderJson(results: readonly ScanResult[]): string {
-  void results;
-  throw new Error('not implemented');
+  return `${JSON.stringify({ undertext: VERSION, results }, null, 2)}\n`;
 }
