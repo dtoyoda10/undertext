@@ -173,7 +173,7 @@ writes one self-contained HTML file: the text a person sees on the left, the tex
 
 ### Network access
 
-Only a URL target causes network access: one request for the page, plus its linked stylesheets (at most 32, each capped in time and size) unless you pass `--no-fetch-css`. Files, stdin and `demo` never touch the network. Nothing is sent anywhere else, and no page content is executed.
+Only a URL target causes network access: one request for the page, plus its linked stylesheets (at most 32, each capped in time and size) unless you pass `--no-fetch-css`. Files, stdin and `demo` never touch the network. Nothing is sent anywhere else, and no page content is executed. The page chooses its stylesheet URLs and undertext does not filter them by address, so pass `--no-fetch-css` when you scan a URL you do not trust from a machine that can reach internal services.
 
 ## Configuration and CI
 

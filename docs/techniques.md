@@ -37,7 +37,7 @@ Lengths in `em` and `rem` are converted at 16px.
 |---|---|---|
 | `template` | Text inside `<template>` | raw, text, markdown |
 | `noscript` | Text inside `<noscript>` | raw, text, markdown |
-| `comment` | HTML comments, including `<!-- -->` in Markdown and conditional comments | raw |
+| `comment` | HTML comments, including `<!-- -->` in Markdown and conditional comments; in Markdown also `[//]: # (text)` lines and the titles of link reference definitions nothing refers to | raw |
 | `attribute` | `alt` on images, image maps and image inputs | raw, markdown |
 | `attribute` | `title` on any element | raw; also markdown on links and images |
 | `attribute` | `aria-label`, `aria-description`, `placeholder` | raw |

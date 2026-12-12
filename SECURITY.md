@@ -32,4 +32,5 @@ You will get an acknowledgement, and the fix and advisory will credit you unless
 
 - undertext never executes scripts from a page, and fetching is limited to `http` and `https` with fixed caps on time, size and redirects.
 - Scanning a URL sends a request to that server, and to the servers hosting its stylesheets unless you pass `--no-fetch-css`. Save the page and scan the file if you do not want that.
+- The page chooses its stylesheet URLs, and undertext does not refuse ones that point at loopback, link-local or private addresses. When you scan a URL you do not trust from a machine that can reach internal services, pass `--no-fetch-css`.
 - A clean result is not a guarantee. `undertext clean` removes text a person would not see; it does not judge the visible text, which can carry instructions of its own.
