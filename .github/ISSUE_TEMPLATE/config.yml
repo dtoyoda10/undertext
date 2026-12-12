@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability in undertext
+    url: https://github.com/dtoyoda10/undertext/security/advisories/new
+    about: Report security problems in undertext itself privately. See SECURITY.md for what qualifies.
+  - name: Documentation
+    url: https://github.com/dtoyoda10/undertext/tree/main/docs
+    about: Command line and library reference, the technique catalogue and the documented limits.

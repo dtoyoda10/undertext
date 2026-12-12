@@ -1,0 +1,60 @@
+name: Wrong result
+description: undertext missed hidden text, or flagged text that is routine or visible.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The most useful report is a small file that reproduces the result. Please reduce the page to a synthetic example first: no private pages and no personal data.
+
+        If this is a vulnerability in undertext itself (for example, page text reaching your terminal as escape sequences), do not open an issue. Follow SECURITY.md.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - Missed hidden text (it is hidden from a person, undertext did not report it)
+        - Wrong severity on hidden text (routine text at warn or high, or an instruction at info)
+        - Visible text reported as hidden
+        - Wrong word count or wrong text from `undertext clean`
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Smallest input that reproduces it
+      description: Paste the HTML, Markdown or text. It is rendered as a code block.
+      render: html
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The exact command and what it printed. `--all --profile raw` shows everything undertext found.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Which text should or should not have been reported, and how a browser shows it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: undertext version
+      description: Output of `undertext --version`, or the commit you installed.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: The input above is synthetic or public, and contains no personal data.
+          required: true
+        - label: I have read docs/limits.md and this is not a documented limit (JavaScript, media queries, layout).
+          required: false
