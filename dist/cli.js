@@ -26098,9 +26098,9 @@ async function scan2(content3, options = {}) {
   const count = (severity) => findings.filter((finding) => finding.severity === severity && finding.profiles.includes(result.profile)).length;
   return { ...result, findings, summary: { high: count("high"), warn: count("warn"), info: count("info") } };
 }
-async function clean(content3, options = {}) {
+async function cleanWithNotes(content3, options = {}) {
   const { result } = await segmentsOf(content3, options);
-  return stripInvisible(renderText2(result.segments, null));
+  return { text: stripInvisible(renderText2(result.segments, null)), notes: result.notes };
 }
 
 // src/demo.ts
@@ -26768,7 +26768,10 @@ async function runScan(args, io2) {
 }
 async function runClean(args, io2) {
   const { input, baseUrl, fetcher } = await readTarget(args, io2);
-  io2.stdout(await clean(input.content, { format: input.format, baseUrl, fetcher }));
+  const { text: text4, notes } = await cleanWithNotes(input.content, { format: input.format, baseUrl, fetcher });
+  io2.stdout(text4);
+  for (const note of notes) io2.stderr(`note: ${scrub(note)}
+`);
   return 0;
 }
 async function runDemo(args, io2) {

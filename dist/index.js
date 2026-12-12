@@ -26093,9 +26093,12 @@ async function scan2(content3, options = {}) {
   const count = (severity) => findings.filter((finding) => finding.severity === severity && finding.profiles.includes(result.profile)).length;
   return { ...result, findings, summary: { high: count("high"), warn: count("warn"), info: count("info") } };
 }
-async function clean(content3, options = {}) {
+async function cleanWithNotes(content3, options = {}) {
   const { result } = await segmentsOf(content3, options);
-  return stripInvisible(renderText2(result.segments, null));
+  return { text: stripInvisible(renderText2(result.segments, null)), notes: result.notes };
+}
+async function clean(content3, options = {}) {
+  return (await cleanWithNotes(content3, options)).text;
 }
 export {
   DEFAULT_FETCH_LIMITS,
